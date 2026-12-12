@@ -101,7 +101,7 @@ og betingede krav følger [FHIR Task](https://helsenorge.atlassian.net/wiki/spac
 | Svarfrist | `restriction.period.end`; klienten krever dato i fremtiden, sammenlignet med dagens dato i Europe/Oslo |
 | Absolutt frist, valgfri | `restriction.extension[]` med URL `http://helsenorge.no/fhir/StructureDefinition/hn-task-deadline` og `valueDate`; tidligst svarfristen |
 | Tjenesteområde | Én `meta.security` med system `urn:oid:2.16.578.1.12.4.1.1.7618` og avtalt kode 1–6 |
-| Sensitiv avsender, valgfri | `meta.security` med system `http://helsenorge.no/fhir/sensitiv-avsender`, kode `1` |
+| Sensitiv avsender, påkrevd når navnet er sensitivt | `meta.security` med system `http://helsenorge.no/fhir/sensitiv-avsender`, kode `1` |
 | Integrert skjemavisning, valgfri | `meta.tag` med system `http://helsenorge.no/fhir/questionnaire-embedding-instructions`, kode `1` |
 | Timer/henvisninger, valgfrie | `basedOn[]` med avtalte Appointment-/ServiceRequest-referanser; utelates for frittstående oppgaver |
 
@@ -125,14 +125,19 @@ begrensning, ikke et generelt krav om bare én FHIR-identifikator.
 
 ### Valgfri kontekst
 
-Dette er et utdrag som viser én time og én henvisning. Bruk referanseformen og
-identifikatorene som er avtalt for deres kilder; eksempel-ID-ene er illustrasjoner.
+Helsenorges eksempler bruker en global forretningsidentifikator på referansen til timen eller henvisningen. Følgende syntetiske UUID-er illustrerer formen. [FHIR Task, basedOn](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/742948883)
 
 ```json
 {
   "basedOn": [
-    { "type": "Appointment", "reference": "Appointment/11111111-1111-4111-8111-111111111111" },
-    { "type": "ServiceRequest", "reference": "ServiceRequest/22222222-2222-4222-8222-222222222222" }
+    {
+      "type": "Appointment",
+      "identifier": { "system": "urn:ietf:rfc:3986", "value": "urn:uuid:11111111-1111-4111-8111-111111111111" }
+    },
+    {
+      "type": "ServiceRequest",
+      "identifier": { "system": "urn:ietf:rfc:3986", "value": "urn:uuid:22222222-2222-4222-8222-222222222222" }
+    }
   ]
 }
 ```
@@ -202,10 +207,10 @@ JSON med faktiske UUID-er. Reglene for klientens collection er:
 1. `resourceType = Bundle`, `type = collection` og nøyaktig én Task.
 2. Én eller flere Questionnaire-ressurser, inkludert alle språkversjonene.
 3. Hver Questionnaire har en unik GUID uten URN-prefiks som `id`, `status = active`
-   og samsvarende `fullUrl = urn:uuid:<id>` i entry.
+   og eventuelt `fullUrl = urn:uuid:<id>` i entry.
 4. Task har `focus.type = Questionnaire`; identifikatorsystemet er
    `urn:ietf:rfc:3986`, med verdi `urn:uuid:<id>` som peker til én vedlagt definisjon.
-5. Alle entry har unik `fullUrl`. Collection har ingen `entry.request` eller
+5. Alle angitte `fullUrl` skal være unike. Collection har ingen `entry.request` eller
    `entry.response`; hele payloaden sendes til `/oppgave/v1/Bundle`.
 
 Referansen velger ikke hvilke vedlegg som skal sendes: **alle definisjonene
@@ -240,6 +245,8 @@ const result = buildPayload({
   description: bestilling.beskrivelse,
   dueDate: bestilling.svarfrist,       // YYYY-MM-DD
   areaCode: bestilling.tjenesteomrade,
+  youthAccess: bestilling.innsynskode,
+  outsideYouthAgeRange: bestilling.utenforAldersgruppen,
   intent: bestilling.hensikt,
   basedOn: bestilling.kontekst         // Kan utelates helt
 }, {
@@ -278,7 +285,7 @@ objektserialisering av en SDK-modell er ikke i seg selv FHIR JSON. Se
 
 Bruk [HelseID-veiledningen](helseid.md) for registrering, virksomhet, token,
 DPoP og miljø. Følgende viser forbindelsen mellom deres mapper og repoets
-transport. Det er et integrasjonsutdrag; variablene `result`, `client` og
+transport. Det er et integrasjonsutdrag; variablene `bestilling`, `result`, `client` og
 `leveringslager` leveres av egen applikasjon.
 
 ```javascript
@@ -288,7 +295,7 @@ import { taskFrom } from '../../shared/payload.js';
 import { validateResource } from '../../server/fhir.js';
 
 const payload = result.payload;
-const issues = validateResource(payload);
+const issues = validateResource(payload, bestilling.utenforAldersgruppen);
 if (issues.some(i => i.severity === 'error')) throw new Error('Ugyldig oppgave');
 
 const environment = 'test02';
@@ -341,7 +348,7 @@ X-Correlation-ID: <uuid-for-kallet>
 ```
 
 For katalogreferanse brukes `/oppgave/v1/Task` og bare Task som body. Ikke send
-testklientens lokale konvolutt `{ task, environment, confirmTestData }` til
+testklientens lokale konvolutt med tilkoblingsversjon, aldersbekreftelse og testdatabekreftelse til
 Helsenorge. Den hører bare til [det lokale API-et](lokalt-api.md).
 
 ## 7. Kvittering og varig leveringskontroll
@@ -398,7 +405,8 @@ serveromstart og kan ikke erstatte varig leveringskontroll.
 
 ## 8. Tilgang, livsløp og skjemasvar
 
-`Task.owner` skal fortsatt være innbyggeren når noen representerer vedkommende.
+`Task.owner` skal fortsatt være innbyggeren når noen representerer vedkommende. For alderen 12–15 år krever Helsenorge et eksplisitt innsynsvalg med kodeverk 9603, også når både ungdom og foreldre skal ha innsyn. Klienten godtar én av kodene `N`, `NORN_FORANS` og `NORN_UNGDOM`. For testpersoner utenfor aldersgruppen kan operatøren i stedet bekrefte alderen lokalt. Denne bekreftelsen inngår bare i det lokale API-kallet. `KanUtforesAv` styrer hvem som kan utføre oppgaven. `AccessibilityToResponse` gjelder tilgang til en kopi av svaret. [Felles FHIR-metadata](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/743014401) · [Task.input](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/872415248)
+
 Avklar tjenesteområde, sensitiv avsender, ungdom, foreldre og fullmakt for det
 konkrete skjemaet. Klienten avviser `KanUtforesAv` kode `6` (adressesperre).
 Andre valgmuligheter i editoren er ikke i seg selv en bekreftelse på at alle

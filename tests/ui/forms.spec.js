@@ -31,6 +31,8 @@ test('Collection editing preserves every language and sends all resources; repea
   await page.getByLabel('Tittel på oppgaven').fill('Test med vedlagt skjema');
   await page.getByRole('tab', { name: /Mottaker og avsender/ }).click();
   await page.getByLabel('Testpersonens fødselsnummer').fill('12345678901');
+  await page.getByRole('tab', { name: /Frister og tilgang/ }).click();
+  await page.getByLabel('Innsyn for ungdom og foreldre').selectOption('outside');
   await page.getByRole('tab', { name: /JSON/ }).click();
   const payload = JSON.parse(await page.getByLabel('FHIR-payload JSON').inputValue());
   expect(payload.type).toBe('collection');
@@ -49,6 +51,29 @@ test('Collection editing preserves every language and sends all resources; repea
   await expect(page.getByText('HTTP 201', { exact: true })).toBeVisible();
   expect(app.calls[0].task).toEqual(payload);
   await expect(sendButton(page)).toBeDisabled();
+});
+
+test('visibility controls validate the decision and clear the age confirmation for a different person', async ({ page, app }) => {
+  await loadTask(page);
+  await page.getByRole('tab', { name: /Frister og tilgang/ }).click();
+  const access = page.getByLabel('Innsyn for ungdom og foreldre');
+  await expect(access).toHaveValue('N');
+  await access.selectOption('');
+  await confirmation(page).check();
+  await expect(sendButton(page)).toBeDisabled();
+  await access.selectOption('outside');
+  await confirmation(page).check();
+  await expect(sendButton(page)).toBeEnabled();
+  await page.getByRole('tab', { name: /Mottaker og avsender/ }).click();
+  await page.getByLabel('Testpersonens fødselsnummer').fill('12345678902');
+  await page.getByRole('tab', { name: /Frister og tilgang/ }).click();
+  await expect(access).toHaveValue('');
+  await access.selectOption('NORN_FORANS');
+  await confirmation(page).check();
+  await sendButton(page).click();
+  await expect(page.getByText('HTTP 201', { exact: true })).toBeVisible();
+  expect(app.calls[0].task.meta.security).toContainEqual({ system: 'urn:oid:2.16.578.1.12.4.1.1.9603', code: 'NORN_FORANS' });
+  expect(app.calls[0].task).not.toHaveProperty('outsideYouthAgeRange');
 });
 
 test('response-copy option preserves other inputs and requires a new send confirmation', async ({ page, app }) => {
@@ -100,6 +125,7 @@ test('operator attaches language files, selects a reference, exports and sends a
   const task = await loadTask(page);
   await page.getByRole('radio', { name: 'Bundle med skjemadefinisjoner', exact: true }).check();
   const definitions = ['nb', 'nn', 'en'].map(language => ({ resourceType: 'Questionnaire', id: crypto.randomUUID(), status: 'active', language, title: `Språktest ${language}`, item: [{ linkId: 'comment', type: 'string', initial: [{ valueString: `Initial ${language}` }] }], extension: [{ url: 'https://example.test/custom', valueBoolean: true }] }));
+  definitions[0].item = [{ linkId: 'group', type: 'group', item: definitions[0].item }];
   await page.locator('#questionnaire-files').setInputFiles(definitions.map(q => ({ name: `${q.language}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(q)) })));
   await expect(page.getByRole('status')).toContainText('Alle 3 følger med oppgaven');
   await expect(page.locator('.questionnaire-list li')).toHaveCount(3);

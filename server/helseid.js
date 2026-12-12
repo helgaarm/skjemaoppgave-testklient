@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createPrivateKey, createPublicKey, createHash, randomUUID } from 'node:crypto';
 import { SignJWT, exportJWK, decodeJwt, calculateJwkThumbprint } from 'jose';
+import { isCreationReceipt } from '../shared/submission-feedback.js';
 import { ISSUER } from '../shared/task.js';
 import { DEFAULT_ENVIRONMENT, getTestEnvironment } from '../shared/environments.js';
 
@@ -53,7 +54,7 @@ export class HelseIdClient {
   async loadKey() {
     if (this.key) return;
     if (missingConfiguration(this.config).length) throw new IntegrationError('HelseID test er ikke konfigurert. Fyll ut .env og legg privatnøkkelen i secrets/.', 503, 'not_configured');
-    if (!['PS256', 'PS384', 'PS512', 'RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'].includes(this.config.algorithm)) throw new IntegrationError('Ugyldig signeringsalgoritme i konfigurasjonen.', 503, 'invalid_configuration');
+    if (!['PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'].includes(this.config.algorithm)) throw new IntegrationError('Ugyldig signeringsalgoritme i konfigurasjonen.', 503, 'invalid_configuration');
     try {
       const source = await readFile(this.config.keyFile, 'utf8');
       if (source.trim().startsWith('{')) {
@@ -99,7 +100,7 @@ export class HelseIdClient {
     return new SignJWT(details ? { authorization_details: details } : {})
       .setProtectedHeader({ alg: this.config.algorithm, kid: this.kid, typ: 'client-authentication+jwt' })
       .setIssuer(this.config.clientId).setSubject(this.config.clientId).setAudience(ISSUER)
-      .setIssuedAt(issuedAt).setNotBefore(issuedAt).setExpirationTime(issuedAt + 60).setJti(randomUUID()).sign(this.key);
+      .setIssuedAt(issuedAt).setNotBefore(issuedAt).setExpirationTime(issuedAt + 10).setJti(randomUUID()).sign(this.key);
   }
   async proof(url, method, nonce, accessToken) {
     await this.loadKey();
@@ -137,7 +138,11 @@ export class HelseIdClient {
       const thumbprint = await calculateJwkThumbprint(this.publicKey);
       if (claims.cnf?.jkt !== thumbprint) throw new IntegrationError('HelseID-tokenet er ikke bundet til klientens DPoP-nøkkel.');
       const organization = claims['helseid://claims/client/claims/orgnr_parent'];
-      if (!/^\d{9}$/.test(organization ?? '')) throw new IntegrationError('Tokenet mangler orgnr_parent som Helsenorge krever. Kontroller organisasjon/delegering i HelseID.', 502, 'missing_organization');
+      if (typeof organization !== 'string' || !/^\d{9}$/.test(organization)) throw new IntegrationError('Tokenet mangler orgnr_parent som Helsenorge krever. Kontroller organisasjon/delegering i HelseID.', 502, 'missing_organization');
+      if ((this.config.multiTenant && organization !== this.config.parent)
+          || (this.config.child && claims['helseid://claims/client/claims/orgnr_child'] !== this.config.child)) {
+        throw new IntegrationError('Tokenets organisasjon samsvarer ikke med forespurt hovedenhet eller underenhet.', 502, 'organization_mismatch');
+      }
       const expiresAt = Math.min(Date.now() + result.expires_in * 1000, typeof claims.exp === 'number' ? claims.exp * 1000 : Infinity);
       this.token = { value: result.access_token, expiresAt, organization };
       return this.token;
@@ -171,9 +176,11 @@ export class HelseIdClient {
       catch { throw new IntegrationError(`Innsendingen fikk et ufullstendig svar. Leveringsstatus er ukjent; kontroller ${label} før et nytt forsøk.`, 502, 'delivery_unknown'); }
       let body; try { body = JSON.parse(raw); } catch { body = raw; }
       if ([401, 403].includes(response.status)) this.token = null;
-      return { ok: response.ok, status: response.status, body, environment: environment.id,
-        location: response.headers.get('location'), correlationId,
-        deliveryUnknown: response.status >= 500 || response.status === 408,
+      const location = response.headers.get('location');
+      const created = isCreationReceipt(response.status, location);
+      return { ok: created, status: response.status, body, environment: environment.id,
+        location, correlationId,
+        deliveryUnknown: (response.ok && !created) || response.status >= 500 || response.status === 408,
         receivedAt: new Date().toISOString() };
     }
     throw new IntegrationError('Helsenorge avviste DPoP-beviset.');

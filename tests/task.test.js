@@ -4,12 +4,25 @@ import { Fhir } from 'fhir-tool';
 import { exampleTask, setAt, SYSTEMS } from '../shared/task.js';
 import { importTask, validateResource, fieldSchema } from '../server/fhir.js';
 
-export function validTask() { const task = exampleTask(); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT'; return task; }
+export function validTask() { const task = exampleTask(); task.meta.security.push({ system: SYSTEMS.youthAccess, code: 'N' }); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT'; return task; }
 test('NHN internal form task uses owner, Questionnaire, contained requester and restriction', () => {
   const task = validTask();
   assert.deepEqual(validateResource(task).filter(i => i.severity === 'error'), []);
   task.for = task.owner; delete task.owner;
   assert.ok(validateResource(task).some(i => i.path === 'owner.identifier.value'));
+});
+test('youth visibility requires one documented code or an explicit outside-age decision', () => {
+  const task = validTask();
+  task.meta.security = [{ system: SYSTEMS.area, code: '3' }, { system: SYSTEMS.execution, code: '3' }];
+  const errors = outside => validateResource(task, outside).filter(i => i.severity === 'error');
+  for (const outside of [undefined, false, 'true']) assert.ok(errors(outside).length);
+  assert.deepEqual(errors(true), []);
+  for (const code of ['N', 'NORN_FORANS', 'NORN_UNGDOM', 'invalid']) {
+    task.meta.security[2] = { system: SYSTEMS.youthAccess, code };
+    assert.equal(errors(false).length, code === 'invalid' ? 1 : 0);
+  }
+  task.meta.security.push({ system: SYSTEMS.youthAccess, code: 'N' });
+  assert.ok(errors(true).length);
 });
 test('JSON import and field editing retain unknown data, extensions, additional identifiers and resources', () => {
   const task = validTask();

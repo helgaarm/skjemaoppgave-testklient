@@ -42,7 +42,7 @@ skal ikke fylles med testpersoner, oppgaveinnhold, token, nøkler eller skjemasv
 | T02 | Legg til én og flere Appointment-/ServiceRequest-referanser. Import, redigering og eksport bevarer alle. | A2 | Ikke kjørt — … |
 | T03 | Prøv blankettnummer og skjema-ID. Bare Task bygges; riktig identifikatorsystem og endepunkt velges. | S1–S2 | Ikke kjørt — … |
 | T04 | Bygg collection med nb/nn/en og bytt focus til en annen definisjon. Alle språk, initialverdier og extensions beholdes. Ingen entry.request/response. | S3–S5 | Ikke kjørt — … |
-| T05 | Prøv duplikate ID-er, manglende referanse, feil i siste språkdefinisjon, flere Task og for stor payload. Hele ugyldige tillegget/innsendingen avvises. | S4–S6 | Ikke kjørt — … |
+| T05 | Prøv duplikate ID-er og for stort filtillegg. Utkastet skal bevares. Prøv så en lesbar definisjon med status `draft`, en manglende skjemareferanse og flere Task i en Bundle. Kontroller at innsending sperres. | S4–S6 | Ikke kjørt — … |
 | T06 | Importer JSON/XML, rediger Task og JSON, eksporter og importer igjen. Synlig valg og oppsummering stemmer med hele payloaden. | S1, S5 | Ikke kjørt — … |
 
 ## 4. Oppkobling og innbyggerreise

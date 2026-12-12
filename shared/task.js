@@ -16,10 +16,12 @@ export const SYSTEMS = {
   fnr: 'urn:oid:2.16.578.1.12.4.1.4.1',
   orgnr: 'urn:oid:2.16.578.1.12.4.1.4.101',
   area: 'urn:oid:2.16.578.1.12.4.1.1.7618',
+  youthAccess: 'urn:oid:2.16.578.1.12.4.1.1.9603',
   sensitive: 'http://helsenorge.no/fhir/sensitiv-avsender',
   execution: 'http://helsenorge.no/fhir/KanUtforesAv',
   deadline: 'http://helsenorge.no/fhir/StructureDefinition/hn-task-deadline',
 };
+export const YOUTH_ACCESS = [['N', 'Normal – ungdom og foreldre'], ['NORN_FORANS', 'Kun ungdom'], ['NORN_UNGDOM', 'Kun foreldre']];
 export const AREAS = [['1', 'Rettigheter og selvhjelp'], ['2', 'Pasientjournal'], ['3', 'Helsehjelp'], ['4', 'Forvaltning'], ['5', 'Sekundærbruk'], ['6', 'Ungdom']];
 export function newTask(uuid = globalThis.crypto.randomUUID()) {
   return {
@@ -84,7 +86,7 @@ function validCalendarDate(value) {
   const date = value.slice(0, 10);
   return new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
 }
-export function validateTask(task) {
+export function validateTask(task, outsideYouthAgeRange) {
   const issues = [];
   const add = (path, message, severity = 'error') => issues.push({ path, message, severity });
   if (!task || task.resourceType !== 'Task') { add('resourceType', 'Ressursen må være en FHIR Task.'); return issues; }
@@ -131,6 +133,9 @@ export function validateTask(task) {
   if (task.owner?.type !== 'Patient' || task.owner?.identifier?.system !== SYSTEMS.fnr || !/^\d{11}$/.test(task.owner?.identifier?.value ?? '')) add('owner.identifier.value', 'Oppgi testpersonens 11-sifrede fødselsnummer/D-nummer i owner (Patient).');
   const security = Array.isArray(task.meta?.security) ? task.meta.security : [];
   if (security.some(c => c?.system === SYSTEMS.execution && c.code === '6')) add('meta.security', 'KanUtforesAv kode 6 (adressesperre) støttes ikke for skjemaoppgaver i Helsenorges dokumenterte kontrakt. Fjern overstyringen.');
+  const access = security.filter(c => c?.system === SYSTEMS.youthAccess);
+  if (!access.length && outsideYouthAgeRange !== true) add('meta.security', 'Velg innsyn for mottakere fra 12 til og med 15 år, eller bekreft under Frister og tilgang at testpersonen er utenfor aldersgruppen.');
+  if (access.length > 1 || access.some(c => !YOUTH_ACCESS.some(([code]) => c.code === code))) add('meta.security', 'Angi én gyldig innsynskode fra kodeverk 9603.');
   const area = security.filter(c => c?.system === SYSTEMS.area);
   if (area.length !== 1 || !AREAS.some(([c]) => c === area[0]?.code)) add('meta.security', 'Velg ett gyldig tjenesteområde (kodeverk 7618).');
   const ref = task.requester?.reference;

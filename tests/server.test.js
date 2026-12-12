@@ -21,7 +21,7 @@ async function setup(t, sendTask = async () => ({ ok: true, status: 201, body: {
   const cookie = configResponse.headers.get('set-cookie').split(';')[0];
   const { csrf } = await configResponse.json();
   const post = (route, body, extra = {}) => fetch(`${url}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie, 'X-CSRF-Token': csrf, Origin: url, ...extra }, body: JSON.stringify(body) });
-  const task = exampleTask(); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT';
+  const task = exampleTask(); task.meta.security.push({ system: SYSTEMS.youthAccess, code: 'N' }); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT';
   return { post, url, task, cookie, calls: () => calls };
 }
 test('same-origin and CSRF enforcement; validation never sends; auth does not expose token', async t => {
@@ -51,9 +51,13 @@ test('address-protection override from imported JSON is blocked before downstrea
   assert.equal(s.calls(), 0);
 });
 test('unknown delivery status blocks repeated POSTs', async t => {
-  const s = await setup(t, () => { throw new IntegrationError('Unknown', 502, 'delivery_unknown'); });
+  let usedId;
+  const s = await setup(t, (_payload, id) => { usedId = id; throw new IntegrationError('Unknown', 502, 'delivery_unknown'); });
   const body = { task: s.task, environment: 'test02', confirmTestData: true };
-  assert.equal((await s.post('/api/tasks/send', body)).status, 502);
+  const response = await s.post('/api/tasks/send', body);
+  assert.equal(response.status, 502);
+  assert.ok(usedId);
+  assert.equal((await response.json()).correlationId, usedId);
   assert.equal((await s.post('/api/tasks/send', body)).status, 409);
 });
 
@@ -197,7 +201,8 @@ test('bundles are validated and deduplicated by their Task identifier, including
   let sent;
   const s = await setup(t, async payload => { sent = payload; return { ok: true, status: 201 }; });
   const bundle = exampleBundle(); taskFrom(bundle).owner.identifier.value = '12345678901';
-  const body = { task: bundle, environment: 'test02', confirmTestData: true };
+  for (const entry of bundle.entry) delete entry.fullUrl;
+  const body = { task: bundle, environment: 'test02', confirmTestData: true, outsideYouthAgeRange: true };
   const malformed = structuredClone(bundle); malformed.entry[1].request = { method: 'POST', url: 'https://unexpected.example' };
   assert.equal((await s.post('/api/tasks/send', { ...body, task: malformed })).status, 422);
   const wrongType = structuredClone(bundle); wrongType.type = 'transaction';

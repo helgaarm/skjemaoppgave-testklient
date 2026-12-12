@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 import { createApp } from '../../server/app.js';
 import { attachBrowserAssets } from '../../server/browser-assets.js';
-import { exampleTask } from '../../shared/task.js';
+import { exampleTask, SYSTEMS } from '../../shared/task.js';
 
 // Import createApp directly: never load .env, saved settings, or a live client.
 export const test = base.extend({
@@ -15,15 +15,17 @@ export const test = base.extend({
     await once(server, 'listening');
     const state = { origin: `http://127.0.0.1:${server.address().port}`, calls: [], reject: false };
     try {
-      app = createApp({ origin: state.origin, client: {
-        status: () => ({ mode: 'test-token', configured: true, authenticated: false, missing: [] }),
+      const clientFor = parent => ({
+        status: () => ({ mode: 'test-token', configured: true, authenticated: false, missing: [], parent }),
         getToken: async () => { throw new Error('Authentication must not be called in browser regressions.'); },
         sendTask: async (task, correlationId, environment) => {
-          state.calls.push({ task, environment });
-          return { ok: !state.reject, status: state.reject ? 422 : 201, correlationId,
+          state.calls.push({ task, environment, parent });
+          return { ok: !state.reject, status: state.reject ? 422 : 201, correlationId, location: state.reject ? null : task.resourceType + '/created',
             receivedAt: new Date().toISOString(), body: state.reject ? { error: 'Synthetic rejection' } : { id: 'synthetic-receipt' } };
         },
-      } });
+      });
+      app = createApp({ origin: state.origin, client: clientFor('111111111'),
+        saveSettings: async settings => clientFor(settings.parent) });
       await attachBrowserAssets(app, { root: fileURLToPath(new URL('../../', import.meta.url)) });
       await use(state);
     } finally {
@@ -52,6 +54,7 @@ export { expect };
 
 export async function loadTask(page) {
   const task = exampleTask();
+  task.meta.security.push({ system: SYSTEMS.youthAccess, code: 'N' });
   task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT';
   await page.locator('#task-file').setInputFiles({
     name: 'synthetic.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(task)),

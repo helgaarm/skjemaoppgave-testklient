@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { Fhir } from 'fhir-tool';
 import { exampleTask, SYSTEMS } from '../shared/task.js';
 import { exampleBundle, taskFrom, updateTask } from '../shared/payload.js';
-import { importTask, validateResource } from '../server/fhir.js';
+import { importTask, importQuestionnaires, validateResource } from '../server/fhir.js';
 
-const errors = payload => validateResource(payload).filter(i => i.severity === 'error');
+const errors = payload => validateResource(payload, true).filter(i => i.severity === 'error');
 const catalog = () => { const t = exampleTask(); t.owner.identifier.value = '12345678901'; t.focus.identifier.value = 'TEST-BLANKETT'; return t; };
 const bundle = () => { const b = exampleBundle(); taskFrom(b).owner.identifier.value = '12345678901'; return b; };
 
@@ -86,6 +86,23 @@ test('Task and Questionnaire round-trip together, including extensions and initi
   assert.ok(b.entry.every(e => !Object.hasOwn(e, 'request')));
   assert.equal(updated.entry[0].resource.description, 'Ny oppgavetekst');
 });
+test('nested XML and JSON forms and collection entries without fullUrl round-trip and validate', () => {
+  const b = bundle();
+  for (const entry of b.entry) delete entry.fullUrl;
+  const q = b.entry[1].resource;
+  q.item = [{ linkId: 'outer', type: 'group', item: [{ linkId: 'inner', type: 'group', item: q.item }] }];
+  for (const encode of [JSON.stringify, value => new Fhir().objToXml(value)]) {
+    assert.deepEqual(importQuestionnaires([encode(q)]), [q]);
+    assert.deepEqual(importTask(encode(b)), b);
+    assert.deepEqual(errors(b), []);
+  }
+  const leaf = q.item[0].item[0].item[0];
+  leaf.required = 'wrong type';
+  assert.throws(() => importQuestionnaires([JSON.stringify(q)]));
+  delete leaf.required; delete leaf.linkId;
+  assert.ok(errors(b).some(issue => issue.path.includes('linkId')));
+});
+
 test('dangling or ambiguous bundles and external transaction targets are rejected', () => {
   const variants = [
     b => { b.type = 'transaction'; },

@@ -7,7 +7,7 @@ test('unsaved connection settings survive navigation and saving clears the key',
   await page.route('**/api/config', async route => {
     const response = await route.fetch();
     const config = await response.json();
-    await route.fulfill({ response, json: { ...config, auth: saved } });
+    await route.fulfill({ response, json: { ...config, auth: { ...config.auth, ...saved } } });
   });
   await page.route('**/api/auth/settings', async route => {
     const values = route.request().postDataJSON();
@@ -44,6 +44,27 @@ test('unsaved connection settings survive navigation and saving clears the key',
   await expect(page.getByRole('button', { name: 'Lagre oppsett', exact: true })).toBeDisabled();
 });
 
+test('changing the test organization in a second tab requires a new confirmation', async ({ page, app }) => {
+  await loadTask(page);
+  await confirmation(page).check();
+  const other = await page.context().newPage();
+  await other.goto(app.origin);
+  await other.getByRole('button', { name: 'Tilkobling', exact: true }).click();
+  await other.locator('#connection-parent').fill('222222222');
+  await other.getByRole('button', { name: 'Lagre oppsett', exact: true }).click();
+  await expect(other.getByText('Oppsettet er lagret. Test tilkoblingen når du er klar.')).toBeVisible();
+  await sendButton(page).click();
+  await expect(page.getByRole('alert')).toContainText('Tilkoblingsoppsettet er endret');
+  await expect(confirmation(page)).not.toBeChecked();
+  await expect(confirmation(page)).toHaveAccessibleName(/222222222/);
+  expect(app.calls).toHaveLength(0);
+  await confirmation(page).check();
+  await sendButton(page).click();
+  await expect(page.getByRole('status')).toContainText('Oppgaven er mottatt');
+  expect(app.calls.map(call => call.parent)).toEqual(['222222222']);
+  await other.close();
+});
+
 for (const dirty of [false, true]) {
   test(`refreshed connection settings ${dirty ? 'preserve the unsaved draft' : 'update the clean form'}`, async ({ page }) => {
     let saved = { mode: 'test-token', configured: true, authenticated: false, missing: [], editable: true,
@@ -51,7 +72,7 @@ for (const dirty of [false, true]) {
     await page.route('**/api/config', async route => {
       const response = await route.fetch();
       const config = await response.json();
-      await route.fulfill({ response, json: { ...config, auth: saved } });
+      await route.fulfill({ response, json: { ...config, auth: { ...config.auth, ...saved } } });
     });
     await page.reload();
     await loadTask(page);

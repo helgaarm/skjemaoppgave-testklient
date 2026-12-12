@@ -28,7 +28,9 @@ lokale sesjonsdata og ikke kopieres til dokumentasjon eller offentlige logger.
 | `POST /api/tasks/import` | `{ "text": "<FHIR JSON/XML som tekst>" }` | `{ "task": <Task eller Bundle> }`; ingen sending |
 | `POST /api/questionnaires/import` | `{ "texts": ["<Questionnaire JSON/XML>"] }` | `{ "questionnaires": [...] }`; støtter også collection med bare definisjoner |
 | `POST /api/tasks/validate` | `{ "task": <Task eller Bundle> }` | `{ "valid": true/false, "issues": [...] }` |
-| `POST /api/tasks/send` | `{ "task": <Task eller Bundle>, "environment": "test02", "confirmTestData": true }` | Innsendingsresultat eller lokal feil |
+| `POST /api/tasks/send` | `{ "task": <Task eller Bundle>, "environment": "test02", "confirmTestData": true, "connectionRevision": "<auth.connectionRevision>" }` | Innsendingsresultat eller lokal feil |
+
+Ved validering og sending kan `outsideYouthAgeRange: true` angis når operatøren har kontrollert at mottakeren er under 12 år eller har fylt 16. Ellers må Task ha en eksplisitt innsynskode fra kodeverk 9603. For redigerbart TTT-oppsett kreves versjonen fra `auth.connectionRevision` som gjaldt ved bekreftelsen. En utdatert versjon gir `409 connection_changed` før innsending.
 
 Feltet heter `task` også når verdien er en komplett Bundle. Hele denne
 konvolutten er lokal; serveren sender bare FHIR-ressursen videre. Miljøet må
@@ -75,19 +77,19 @@ Ved et svar fra Helsenorge returnerer klienten feltene:
 
 | Felt | Betydning |
 | --- | --- |
-| `ok` | Om den eksterne HTTP-statusen var i 2xx-serien |
+| `ok` | `true` ved ekstern `201 Created` med utfylt `Location` |
 | `status` | HTTP-status fra Helsenorge |
 | `body` | Parsede JSON-data eller tekst fra Helsenorge; kan inneholde sensitive data |
 | `location` | Ekstern Location-header, hvis gitt |
 | `correlationId` | ID klienten satte på API-kallet |
 | `environment` | `test01` eller `test02` |
 | `receivedAt` | Tidspunkt for mottatt respons |
-| `deliveryUnknown` | `true` ved blant annet ekstern 408 eller 5xx |
+| `deliveryUnknown` | `true` ved uventet 2xx, 201 uten Location, 408 eller 5xx |
 
 Det lokale API-et svarer HTTP `200` ved ekstern suksess og `502` ved eksternt
 avslag. **Les `status` inne i resultatet** for den opprinnelige statusen; lokal
 502 alene betyr ikke at det er trygt å prøve igjen. Ved brudd uten komplett
-respons returneres en lokal feil med `code: "delivery_unknown"`.
+respons returneres en lokal feil med `code: "delivery_unknown"` og forespørselens `correlationId`.
 
 | Lokal status | Vanlig årsak |
 | --- | --- |

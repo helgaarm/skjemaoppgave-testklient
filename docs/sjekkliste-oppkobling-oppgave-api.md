@@ -40,7 +40,7 @@ Oppbevar utfylt kopi i egen virksomhet, utenfor offentlig Git.
 | S1 | Én tydelig innsendingstype per bestilling: Task med katalogreferanse eller collection med vedlagte definisjoner. | L / A | Åpen — … |
 | S2 | Ved katalog: blankettnummer/skjema-ID, publisering, versjon og tilgang i valgt miljø er bekreftet. | A / H | Åpen — … |
 | S3 | Ved Bundle: avtalt mottak av collection, profilkrav, én Task og samtlige Questionnaire-språkversjoner er bekreftet. | L / H | Åpen — … |
-| S4 | Unike definisjons-ID-er, fullUrl, inngangsreferanse, language og nødvendig SDF-metadata/versjonskobling er kontrollert. | L / A / H | Åpen — … |
+| S4 | Unike definisjons-ID-er, eventuelle fullUrl, inngangsreferanse, language og nødvendig SDF-metadata/versjonskobling er kontrollert. | L / A / H | Åpen — … |
 | S5 | Initialverdier og extensions bevares; kilde og faglig ansvar for eventuell preutfylling er avtalt. | L / A | Åpen — … |
 | S6 | Størrelse, antall definisjoner og ressursbehov passer klientens grenser; andre behov avklares for egen integrasjon. | L / H | Åpen — … |
 | S7 | Riktig skjema, alle forventede språk, utfylling og eventuell kopi prøves i Helsenorge. | A / L | Åpen — … |

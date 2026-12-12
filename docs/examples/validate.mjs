@@ -2,13 +2,14 @@
 import { readFile } from 'node:fs/promises';
 import { importTask, validateResource } from '../../server/fhir.js';
 
-if (process.argv.length !== 3) {
-  console.error('Bruk: node docs/examples/validate.mjs <Task-eller-Bundle-fil>');
+const [file, ageOption, ...extra] = process.argv.slice(2);
+if (!file || extra.length || (ageOption !== undefined && ageOption !== '--outside-youth-age-range')) {
+  console.error('Bruk: node docs/examples/validate.mjs <Task-eller-Bundle-fil> [--outside-youth-age-range]');
   process.exitCode = 2;
 } else {
   try {
-    const payload = importTask(await readFile(process.argv[2], 'utf8'));
-    const issues = validateResource(payload);
+    const payload = importTask(await readFile(file, 'utf8'));
+    const issues = validateResource(payload, ageOption === '--outside-youth-age-range');
     for (const issue of issues) console.log(`${issue.severity}: ${issue.path}: ${issue.message}`);
     const errors = issues.filter(issue => issue.severity === 'error').length;
     console.log(errors ? `${errors} lokale feil. Ingen innsending utført.` : 'Ingen lokale feil. Ekstern aksept er ikke verifisert.');
