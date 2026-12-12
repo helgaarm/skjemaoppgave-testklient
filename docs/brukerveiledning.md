@@ -96,6 +96,8 @@ JSON. Uten slik tilknytning utelates feltet. Se [feltmappingen](implementasjonsg
 
 Svarmottaker/HER-ID er bare metadata i oppgaven. Det starter ingen AMQP-mottaker.
 Begrenset tilgang til kopi av skjemasvaret, kode `3`, krever særskilt NHN-avtale.
+Ungdom under 16 år kan foreløpig ikke selv motta eller utføre skjemaoppgaver, heller ikke med foreldresamtykke.
+En forelder som kan representere barnet og har tilgang til oppgaven, kan motta den og fylle ut skjemaet på barnets vegne. Oppgi barnets fødselsnummer eller D-nummer som mottaker.
 Overstyring av adressesperre, kode `6`, støttes ikke. Velg tjenesteområde og
 representasjon ut fra det avklarte brukstilfellet. For testpersoner i alderen 12–15 år må avsender også angi hvem som kan se oppgaven. Velg innsyn under **Frister og tilgang**. For en testperson utenfor aldersgruppen kan du velge aldersbekreftelsen i samme felt. Den må gjentas ved import eller bytte av mottaker eller miljø. [Innsynsregler og feltmapping](implementasjonsguide-skjemaoppgaver.md#8-tilgang-livsløp-og-skjemasvar)
 

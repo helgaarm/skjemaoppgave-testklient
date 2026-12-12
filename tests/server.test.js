@@ -4,6 +4,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { createApp } from '../server/app.js';
 import { exampleTask, SYSTEMS } from '../shared/task.js';
+import { exampleBundle, taskFrom } from '../shared/payload.js';
 import { IntegrationError } from '../server/helseid.js';
 
 async function setup(t, sendTask = async () => ({ ok: true, status: 201, body: { resourceType: 'Task', id: 'created' } })) {
@@ -50,6 +51,33 @@ test('address-protection override from imported JSON is blocked before downstrea
   assert.equal(response.status, 422);
   assert.equal(s.calls(), 0);
 });
+for (const type of ['Task', 'Bundle']) {
+  test(`${type} blocks youth self-execution and preserves parental representation`, async t => {
+    let sent;
+    const s = await setup(t, async payload => { sent = payload; return { ok: true, status: 201 }; });
+    const payload = type === 'Task' ? s.task : exampleBundle();
+    const task = taskFrom(payload);
+    task.owner = s.task.owner;
+    task.meta.security = [
+      { system: SYSTEMS.area, code: '3' },
+      { system: SYSTEMS.youthAccess, code: 'NORN_UNGDOM' },
+      { system: SYSTEMS.execution, code: '3' },
+    ];
+    const unsupported = structuredClone(payload);
+    taskFrom(unsupported).meta.security.push({ system: SYSTEMS.execution, code: '7' });
+    const imported = await s.post('/api/tasks/import', { text: JSON.stringify(unsupported) });
+    assert.deepEqual((await imported.json()).task, unsupported);
+    const body = { task: unsupported, environment: 'test02', confirmTestData: true };
+    const validation = await s.post('/api/tasks/validate', body);
+    assert.equal((await validation.json()).valid, false);
+    const rejected = await s.post('/api/tasks/send', body);
+    assert.equal(rejected.status, 422);
+    assert.ok((await rejected.json()).issues.some(i => i.path === 'meta.security' && i.message.includes('kode 7')));
+    assert.equal(s.calls(), 0);
+    assert.equal((await s.post('/api/tasks/send', { ...body, task: payload })).status, 200);
+    assert.deepEqual(sent, payload);
+  });
+}
 test('unknown delivery status blocks repeated POSTs', async t => {
   let usedId;
   const s = await setup(t, (_payload, id) => { usedId = id; throw new IntegrationError('Unknown', 502, 'delivery_unknown'); });
@@ -197,7 +225,6 @@ test('the global request budget also covers static paths and cannot be reset wit
 });
 
 test('bundles are validated and deduplicated by their Task identifier, including after Task-only import', async t => {
-  const { exampleBundle, taskFrom } = await import('../shared/payload.js');
   let sent;
   const s = await setup(t, async payload => { sent = payload; return { ok: true, status: 201 }; });
   const bundle = exampleBundle(); taskFrom(bundle).owner.identifier.value = '12345678901';

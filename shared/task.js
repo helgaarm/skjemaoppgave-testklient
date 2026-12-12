@@ -133,6 +133,9 @@ export function validateTask(task, outsideYouthAgeRange) {
   if (task.owner?.type !== 'Patient' || task.owner?.identifier?.system !== SYSTEMS.fnr || !/^\d{11}$/.test(task.owner?.identifier?.value ?? '')) add('owner.identifier.value', 'Oppgi testpersonens 11-sifrede fødselsnummer/D-nummer i owner (Patient).');
   const security = Array.isArray(task.meta?.security) ? task.meta.security : [];
   if (security.some(c => c?.system === SYSTEMS.execution && c.code === '6')) add('meta.security', 'KanUtforesAv kode 6 (adressesperre) støttes ikke for skjemaoppgaver i Helsenorges dokumenterte kontrakt. Fjern overstyringen.');
+  if (security.some(c => c?.system === SYSTEMS.execution && c.code === '7')) {
+    add('meta.security', 'KanUtforesAv kode 7 gjelder ungdom som utfører oppgaven selv. Skjemaoppgaver støtter foreløpig ikke dette, heller ikke med foreldresamtykke. Fjern kode 7 under «Alle FHIR-felt» eller «JSON» før innsending.');
+  }
   const access = security.filter(c => c?.system === SYSTEMS.youthAccess);
   if (!access.length && outsideYouthAgeRange !== true) add('meta.security', 'Velg innsyn for mottakere fra 12 til og med 15 år, eller bekreft under Frister og tilgang at testpersonen er utenfor aldersgruppen.');
   if (access.length > 1 || access.some(c => !YOUTH_ACCESS.some(([code]) => c.code === code))) add('meta.security', 'Angi én gyldig innsynskode fra kodeverk 9603.');

@@ -407,8 +407,10 @@ serveromstart og kan ikke erstatte varig leveringskontroll.
 
 `Task.owner` skal fortsatt være innbyggeren når noen representerer vedkommende. For alderen 12–15 år krever Helsenorge et eksplisitt innsynsvalg med kodeverk 9603, også når både ungdom og foreldre skal ha innsyn. Klienten godtar én av kodene `N`, `NORN_FORANS` og `NORN_UNGDOM`. For testpersoner utenfor aldersgruppen kan operatøren i stedet bekrefte alderen lokalt. Denne bekreftelsen inngår bare i det lokale API-kallet. `KanUtforesAv` styrer hvem som kan utføre oppgaven. `AccessibilityToResponse` gjelder tilgang til en kopi av svaret. [Felles FHIR-metadata](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/743014401) · [Task.input](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/872415248)
 
+Ungdom under 16 år kan foreløpig ikke selv motta eller utføre skjemaoppgaver, heller ikke med foreldresamtykke. Foreldre med rett til å representere barnet og tilgang til oppgaven kan motta den og fylle ut skjemaet. Ved eksplisitt foreldrerepresentasjon brukes `KanUtforesAv` kode `2` for barn under 12 år og `3` for barn fra 12 til og med 15 år.
+
 Avklar tjenesteområde, sensitiv avsender, ungdom, foreldre og fullmakt for det
-konkrete skjemaet. Klienten avviser `KanUtforesAv` kode `6` (adressesperre).
+konkrete skjemaet. Klienten avviser `KanUtforesAv` kode `6` (adressesperre) og `7` (ungdom utfører selv).
 Andre valgmuligheter i editoren er ikke i seg selv en bekreftelse på at alle
 kombinasjoner er tillatt for deres brukstilfelle.
 

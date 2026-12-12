@@ -76,6 +76,23 @@ test('visibility controls validate the decision and clear the age confirmation f
   expect(app.calls[0].task).not.toHaveProperty('outsideYouthAgeRange');
 });
 
+test('parents can represent a child while youth self-execution is unavailable', async ({ page, app }) => {
+  const task = await loadTask(page);
+  await page.getByRole('tab', { name: /Frister og tilgang/ }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('heller ikke med foreldresamtykke');
+  await page.getByText('Hvem kan utføre oppgaven?', { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: /^7 ·/ })).toHaveCount(0);
+  await expect(page.getByLabel(/2 · Foreldre til barn under 12 år/)).toBeEnabled();
+  await page.getByLabel(/3 · Foreldre til barn 12–15 år/).check();
+  await expect(page.getByLabel('Innsyn for ungdom og foreldre')).toHaveValue('N');
+  await confirmation(page).check();
+  await sendButton(page).click();
+  await expect(page.getByText('HTTP 201', { exact: true })).toBeVisible();
+  const sent = app.calls[0].task;
+  expect(sent.owner).toEqual(task.owner);
+  expect(sent.meta.security).toEqual([...task.meta.security, { system: 'http://helsenorge.no/fhir/KanUtforesAv', code: '3', display: 'Foreldre til barn 12–15 år' }]);
+});
+
 test('response-copy option preserves other inputs and requires a new send confirmation', async ({ page, app }) => {
   const task = await loadTask(page);
   const other = { type: { text: 'Syntetisk testinstruksjon' }, valueString: 'Behold ved redigering' };
