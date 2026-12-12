@@ -1,30 +1,90 @@
 # Kjørbare eksempler
 
-Fra prosjektroten kan du generere JSON-eksempler uten API-kall:
+Eksemplene lager og validerer FHIR lokalt. De henter ikke token og sender ingen
+oppgave til Helsenorge. Bruk Node.js 22.19+ og kjør `npm ci --ignore-scripts`
+fra prosjektroten først.
+
+## 1. Generer komplette JSON-filer
 
 ```sh
-node --input-type=module -e 'import { exampleTask } from "./shared/task.js"; console.log(JSON.stringify(exampleTask(), null, 2))' > katalogoppgave.json
-node --input-type=module -e 'import { exampleBundle } from "./shared/payload.js"; console.log(JSON.stringify(exampleBundle(), null, 2))' > vedlagt-skjema.json
+node docs/examples/generate.mjs
 ```
 
-Importer filen i klienten. Katalogeksemplet har den lokale markøren `DEMO-BLANKETT`. Bundle-eksemplet har type `collection` og inneholder én Task samt tre syntetiske Questionnaire-ressurser med språk nb, nn og en. Begge eksemplene mangler bevisst testperson. Angi et publisert skjema eller avtalte skjemadefinisjoner, avsender og aktiv testperson før innsending.
+| Fil | Innhold |
+| --- | --- |
+| `exports/katalogoppgave.json` | En frittstående Task med katalogmarkøren `DEMO-BLANKETT` |
+| `exports/vedlagt-skjema.json` | En collection med én Task og tre syntetiske Questionnaire-ressurser: nb, nn og en |
 
-Et katalogskjema bruker for eksempel:
+Generatoren lager nye UUID-er og en svarfrist 30 dager frem i tid. Filene mangler
+bevisst testperson. Katalogmarkøren er ikke et reelt publisert skjema, og de
+enkle definisjonene er ikke komplette, godkjente SDF-skjemaer.
 
-```json
-{
-  "focus": {
-    "type": "Questionnaire",
-    "identifier": {
-      "system": "http://helsenorge.no/fhir/blankett-nummer",
-      "value": "AVTALT-BLANKETTNUMMER"
-    }
-  }
-}
+`exports/` er ignorert av Git og avvist av publiseringskontrollen. Eksisterende
+filer overskrives ikke: en fil kan allerede være tilpasset av operatøren. Flytt
+den til et egnet lokalt sted før ny generering. Behandle redigerte filer etter
+innholdet; en eksempelfil kan bli sensitiv etter at den er fylt ut.
+
+## 2. Importer i testklienten
+
+Start `npm run dev` og bruk **Last inn Task / Bundle** på den genererte filen.
+Kontroller at valgt radiokort, sendeknapp og **Dette sendes til Helsenorge**
+samsvarer med innholdet. Rediger Task og eksporter igjen; alle språkversjoner
+og definisjonsmetadata skal beholdes.
+
+For egne Questionnaire-filer brukes **Legg til skjemafiler**. Velg alle
+språkversjoner samtidig eller legg dem til i flere omganger. Dette endrer
+ikke resten av oppgaven. Se [brukerveiledningen](brukerveiledning.md).
+
+## 3. Valider fra kommandolinjen
+
+```sh
+node docs/examples/validate.mjs exports/katalogoppgave.json
+node docs/examples/validate.mjs exports/vedlagt-skjema.json
 ```
 
-Dette er et utdrag, ikke en komplett Task. Hele oppgaven bygges av `exampleTask()`. Ikke legg til `instantiatesUri`: skjemaet skal fylles ut i Helsenorge.
+Begge uendrede eksemplene skal gi feil for manglende mottaker og exit-kode `1`.
+Katalogeksemplet gir i tillegg merknad om `DEMO-BLANKETT`. Dette er forventet,
+ikke et tegn på at installasjonen er feil.
 
-For å legge til egne språkfiler i grensesnittet: velg **Bundle med skjemadefinisjoner** under **Hva skal sendes til Helsenorge?**, og deretter **Legg til skjemafiler**. Velg alle JSON-/XML-filene for skjemaet. Alle definisjonene følger med ved eksport og sending; klienten genererer ikke oversettelser.
+| Exit-kode | Betydning |
+| --- | --- |
+| `0` | Ingen lokale valideringsfeil; eksterne profil-/tilgangskrav er fortsatt ikke bekreftet |
+| `1` | Valideringsfeil eller filen kunne ikke leses/importeres |
+| `2` | Manglende eller feil antall filargumenter |
 
-Mottak av skjemasvar via AMQP er ikke støttet foreløpig. Eksemplene gjelder opprettelse og sending av oppgaven.
+Valideringen støtter en komplett Task eller Bundle i JSON/FHIR XML. Ved
+tilpasning må dere bruke egne avtalte testverdier, skjemadefinisjoner og frister.
+Ingen faktisk innsending skjer ved denne kommandoen.
+
+## 4. Map domenedata i egen kode
+
+[build-payload.mjs](examples/build-payload.mjs) eksporterer
+`buildPayload(input, source)` og returnerer `{ payload, valid, issues }`.
+Strukturelt ugyldige kildevalg, ID-er eller vedlegg kan kaste feil før resultatet
+bygges. Håndter dette ved systemets inputgrense.
+
+| Argument | Innhold |
+| --- | --- |
+| `input` | `businessId`, `recipient`, `senderName`, `title`, `description`, `dueDate`, `areaCode`, `intent`, eventuelt `basedOn` |
+| Katalogkilde | `{ mode: 'catalog', kind: 'blankettnummer', value: '...' }`, alternativt `kind: 'skjema-id'` |
+| Bundle-kilde | `{ mode: 'bundle', questionnaires: [...], focusId: '...' }` |
+
+Mapperen krever en allerede valgt forretnings-ID. Den bruker aldri en ny
+tilfeldig oppgaveidentitet som løsning på retry. Den kopierer alle vedlagte
+definisjoner, velger referansen og validerer hele resultatet. Den implementerer
+ikke full profilvalidering, tilgangskontroll, lagring eller transport.
+
+Se [implementasjonsguiden](implementasjonsguide-skjemaoppgaver.md) for komplett
+feltmapping, HTTP-eksempel og tilkobling til transportkoden.
+
+## 5. Kontroller at eksemplene fortsatt stemmer
+
+```sh
+node --test tests/documentation-examples.test.js
+```
+
+Testene kontrollerer begge katalogsystemene, frittstående oppgaver, valgfrie
+time-/henvisningsreferanser, alle språk og metadata etter referansebytte,
+JSON-rundtur samt feil i senere språkversjoner. De bruker syntetiske lokale
+verdier og utfører ingen nettverkskall. Hele prosjektets kontroller er beskrevet
+i [verifisering](verifisering.md).

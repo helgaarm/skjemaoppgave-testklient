@@ -1,5 +1,9 @@
 # Opprettelse av skjemaoppgaver fra ekstern applikasjon
 
+Dette er den korte flytoversikten. Se [brukerveiledningen](brukerveiledning.md)
+for betjening, [implementasjonsguiden](implementasjonsguide-skjemaoppgaver.md)
+for egen backend og [dokumentasjonsoversikten](README.md) for alle veiledningene.
+
 Testklienten er avsenderapplikasjonen. Operatøren fyller ut oppgaven her og sender den til Helsenorge. Oppgaven inneholder enten en katalogreferanse eller følger med skjemadefinisjonene i en collection-Bundle. Innbyggeren fyller deretter ut skjemaet på Helsenorge.
 
 ```mermaid
@@ -65,4 +69,6 @@ Serveren velger fast endepunkt ut fra payloadens type og valgt miljø. DPoP-bevi
 
 Lokal kontroll dekker FHIR R4-struktur og utvalgte kontraktsregler. Full SDF-profil, rettigheter, digital aktivitet, representasjon, språkvalg og faktisk skjemautfylling kan bare bekreftes i testmiljøet. Ingen reell Helsenorge-innsending er utført under utviklingen.
 
-Se [testplan](testplan.md) og [sikkerhetsveiledning](../SECURITY.md).
+Se [lokalt API](lokalt-api.md), [oppkoblingssjekklisten](sjekkliste-oppkobling-oppgave-api.md),
+[oppkoblingstestplanen](testplan-oppkobling-oppgave-api.md), [lokale testscenarioer](testplan.md)
+og [sikkerhetsveiledningen](../SECURITY.md).

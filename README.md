@@ -8,6 +8,23 @@ Innbyggeren åpner oppgaven og fyller ut selve skjemaet i Helsenorges skjemautfy
 
 Grensesnitt, React/Node-mal, NHN-farger, feltredigering, tilkoblingsoppsett og innsendingshistorikk er videreført fra testklientene for eksterne skjemaoppgaver og informasjonsoppgaver.
 
+## Dokumentasjon
+
+Start i [dokumentasjonsoversikten](docs/README.md), eller velg veiledning etter behov:
+
+| Behov | Veiledning |
+| --- | --- |
+| Installere, redigere, importere og sende en testoppgave | [Brukerveiledning](docs/brukerveiledning.md) |
+| Bruke klienten som referanse for egen integrasjon | [Implementasjonsguide for aktører](docs/implementasjonsguide-skjemaoppgaver.md) |
+| Koble til med egen virksomhet, TTT eller registrert klient | [HelseID og DPoP](docs/helseid.md) |
+| Prøve komplett Task/Bundle og domenemapping lokalt | [Kjørbar eksempelkode](docs/eksempelkode.md) |
+| Avklare oppkobling og dokumentere resultater | [Sjekkliste](docs/sjekkliste-oppkobling-oppgave-api.md) og [oppkoblingstestplan](docs/testplan-oppkobling-oppgave-api.md) |
+| Finne årsaken til avslag eller ukjent levering | [Feilsøking](docs/feilsoking.md) |
+
+Dokumentasjonsopplegget følger informasjonsoppgave-klientens mal, tilpasset
+Helsenorges skjemautfyller. [Kilder og avgrensninger](docs/kilder.md) skiller
+klientens funksjoner fra det som må bekreftes med NHN i eget testoppsett.
+
 ## Start
 
 Node.js 22.19+ (anbefalt 24 LTS):
@@ -65,7 +82,7 @@ npm run test:ui
 
 Med installert Chromium på Linux kan `PLAYWRIGHT_EXECUTABLE=/usr/bin/chromium npm run test:ui` brukes. Testene bruker lokale mock-servere og syntetiske oppgaver. Ingen oppgave sendes til Helsenorge av testene. Reell HelseID-tilkobling, API-aksept og tilgjengelige språkversjoner må verifiseres med avtalt testoppsett. HTTP 201 alene bekrefter ikke at skjemaet er fylt ut.
 
-Se [integrasjonsguide](docs/integrasjonsguide.md), [testplan](docs/testplan.md), [verifisering](docs/verifisering.md), [eksempelkode](docs/eksempelkode.md) og [sikkerhet](SECURITY.md).
+Se [dokumentasjonsoversikten](docs/README.md), [lokale testscenarioer](docs/testplan.md), [verifisering](docs/verifisering.md) og [sikkerhet](SECURITY.md).
 
 ## Opphav og referanser
 

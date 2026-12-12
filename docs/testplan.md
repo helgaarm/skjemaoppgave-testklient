@@ -1,5 +1,10 @@
 # Testplan
 
+Denne siden beskriver lokale regresjonsscenarioer. For aktørens oppkobling,
+innbyggerreise og dokumenterte testresultater, bruk
+[testplanen for oppkobling](testplan-oppkobling-oppgave-api.md) sammen med
+[sjekklisten](sjekkliste-oppkobling-oppgave-api.md).
+
 Testklienten oppretter og sender oppgaven fra en ekstern applikasjon. Automatiske tester bruker bare lokale mock-servere. Mottak av skjemasvar via AMQP støttes ikke foreløpig og inngår ikke i testløpet.
 
 | Scenario | Forventet resultat | Kontroll |

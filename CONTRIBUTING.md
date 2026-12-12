@@ -1,5 +1,9 @@
 # Bidrag
 
+Start i [dokumentasjonsoversikten](docs/README.md). Endringer i mapping,
+tilkobling eller brukerflyt skal også beskrives i de relevante veiledningene.
+Ved endringer i kodeeksemplene kjøres `node --test tests/documentation-examples.test.js`.
+
 Klienten er et lokalt verktøy for syntetiske testdata i Helsenorge Test01/Test02. Et offentlig kildekoderepo innebærer ikke at appen er egnet for offentlig drift. Behold loopback-begrensningen, CSRF/origin-kontroller, faste testendepunkter, størrelsesgrenser og sperren ved ukjent levering.
 
 ## Før du committer
