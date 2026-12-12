@@ -64,7 +64,7 @@ Utelatt `AccessibilityToResponse` betyr at avsender ikke angir en egen begrensni
 
 Ved særskilt avtale med NHN kan operatøren velge kun mottaker: `Task.input.type.coding` bruker system `http://helsenorge.no/fhir/task-input`, kode `AccessibilityToResponse`; `valueCoding` bruker system `http://ehelse.no/fhir/ValueSet/AccessibilityToResponse`, kode `3`. Andre input-elementer bevares. Klienten kan ikke kontrollere om avtalen finnes.
 
-Overstyring for adressesperre (`KanUtforesAv`, kode `6`) tilbys ikke og blokkeres også ved direkte API-kall. De øvrige representasjonsvalgene er videreført fra den nyere malen; bruk må avklares med NHN.
+Serveren avviser `KanUtforesAv` kode `6` (adressesperre) og `7` (ungdom utfører selv) ved innsending av både Task og Bundle. Foreldrerepresentasjon kan angis med kode `2` for barn under 12 år og `3` for barn fra 12 til og med 15 år. Helsenorge avgjør om den innloggede forelderen kan representere barnet og har tilgang til oppgaven.
 
 ## Lokalt API
 

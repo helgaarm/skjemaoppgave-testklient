@@ -61,6 +61,8 @@ Task har `focus.type = Questionnaire`. Katalogreferansen bruker system `http://h
 
 Valgfrie oppgavefelter omfatter integrert visning, sensitiv avsender, representasjon, kontekstreferanser og tilgang til kopi. Svarmottaker med HER-ID kan angis som metadata i `Task.input`; dette aktiverer ikke AMQP-mottak i testklienten. Begrensning av innbyggers tilgang til kopi (`AccessibilityToResponse = 3`) krever særskilt NHN-avtale. Adressesperre-overstyring (kode 6) avvises.
 
+Ungdom under 16 år kan foreløpig ikke selv motta eller utføre skjemaoppgaver, heller ikke med foreldresamtykke. Klienten avviser derfor `KanUtforesAv` kode `7` ved innsending. En forelder som kan representere barnet og har tilgang til oppgaven, kan motta den og fylle ut skjemaet på barnets vegne.
+
 ## Tilkobling
 
 **Tilkobling** støtter HelseID Test-token-tjenesten (TTT), som i referanseklientene. Oppgi egen TTT-API-nøkkel og testvirksomhet. Standard audience er `nhn:helsenorge.eksternapi`, scope er `nhn:helsenorge.eksternapi/Oppgave`. TTT-token gir ikke i seg selv virksomheten tilgang i Helsenorge. Nøkkelen lagres lokalt i `secrets/connection.json` og returneres ikke til nettleseren.
