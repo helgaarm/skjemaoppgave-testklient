@@ -52,6 +52,8 @@ ikke et tegn på at installasjonen er feil.
 | `1` | Valideringsfeil eller filen kunne ikke leses/importeres |
 | `2` | Manglende eller feil antall filargumenter |
 
+Når du har kontrollert at testpersonen er utenfor aldersgruppen 12–15 år, kan du legge til `--outside-youth-age-range` etter filnavnet. Ellers kreves en gyldig innsynskode i Task.
+
 Valideringen støtter en komplett Task eller Bundle i JSON/FHIR XML. Ved
 tilpasning må dere bruke egne avtalte testverdier, skjemadefinisjoner og frister.
 Ingen faktisk innsending skjer ved denne kommandoen.
@@ -65,7 +67,7 @@ bygges. Håndter dette ved systemets inputgrense.
 
 | Argument | Innhold |
 | --- | --- |
-| `input` | `businessId`, `recipient`, `senderName`, `title`, `description`, `dueDate`, `areaCode`, `intent`, eventuelt `basedOn` |
+| `input` | `businessId`, `recipient`, `senderName`, `title`, `description`, `dueDate`, `areaCode`, `intent`, `youthAccess` eller bekreftet `outsideYouthAgeRange`, eventuelt `basedOn` |
 | Katalogkilde | `{ mode: 'catalog', kind: 'blankettnummer', value: '...' }`, alternativt `kind: 'skjema-id'` |
 | Bundle-kilde | `{ mode: 'bundle', questionnaires: [...], focusId: '...' }` |
 

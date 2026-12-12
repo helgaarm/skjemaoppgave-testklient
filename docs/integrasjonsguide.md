@@ -6,23 +6,33 @@ for egen backend og [dokumentasjonsoversikten](README.md) for alle veiledningene
 
 Testklienten er avsenderapplikasjonen. Operatøren fyller ut oppgaven her og sender den til Helsenorge. Oppgaven inneholder enten en katalogreferanse eller følger med skjemadefinisjonene i en collection-Bundle. Innbyggeren fyller deretter ut skjemaet på Helsenorge.
 
+## Arkitektur i testklienten
+
 ```mermaid
-sequenceDiagram
-    participant A as Operatør i ekstern testklient
-    participant H as HelseID test
-    participant O as Helsenorge Oppgave API
-    participant I as Innbygger på Helsenorge
-    A->>A: Fyll ut oppgaven og velg skjemakilde
-    A->>H: Hent DPoP-bundet token
-    alt Skjema i katalogen
-        A->>O: POST Task med katalogreferanse
-    else Vedlagte skjemadefinisjoner
-        A->>O: POST collection-Bundle med Task og alle språkversjoner
+flowchart LR
+    subgraph local[Operatørens maskin]
+        UI[Nettleser med React] -->|Lokal HTTP med sesjon og CSRF| API[Express på loopback]
+        API --> V[Task-regler og FHIR R4-validering]
+        API --> S[HelseID-klient og DPoP-signering]
+        S --- K[Lokalt nøkkelmateriale]
     end
-    O-->>A: API-kvittering for opprettelsen
-    I->>O: Åpne oppgaven og fyll ut skjemaet
-    Note over A: Mottak av skjemasvar via AMQP støttes ikke foreløpig
+    S -->|Tokenforespørsel| H[HelseID test eller TTT]
+    S -->|POST Task eller Bundle| O[Oppgave API i Test01 eller Test02]
+    O -->|Oppgave med skjemareferanse| F[Helsenorges skjemautfyller]
+    I[Innbygger] --> F
+    F -.->|Utfylt svar via AMQP| M[Aktørens separate mottaker]
 ```
+
+Operatøren bygger og bekrefter utkastet i nettleseren. Serveren validerer hele payloaden på nytt ved sending, reserverer oppgavens forretnings-ID i økten og velger en fast URL ut fra miljø og ressurstype. HelseID får en tokenforespørsel. Bare Oppgave API får oppgaven og eventuelle vedlegg. Den stiplede forbindelsen viser svarflyten utenfor testklienten. [Lokale ruter](../server/app.js) · [autentisering og transport](../server/helseid.js) · [Helsenorges svarflyt](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/1758822401)
+
+| Hvor | Data og levetid | Betydning for operatøren |
+| --- | --- | --- |
+| Nettleserfane | Utkast, siste respons og inntil 20 historikkposter i minnet. Operatøren kan eksportere JSON til disk. | Omlasting fjerner utkast, historikk og fanens egen sperre ved uleselig svar fra lokalserveren. |
+| Serverøkt | Sesjonscookie, CSRF-token og en reservasjon per miljø og normalisert oppgave-ID. Økten varer 30 minutter fra opprettelse. | Parallelle forsøk med samme ID i økten sperres. Akseptert eller uavklart levering beholder reservasjonen. Entydig avslag frigir den. Ny økt eller omstart krever avstemming før ny sending. |
+| Serverprosess | Alle faner bruker samme aktive HelseID-klient. Token og nonce ligger i minnet. Lagring av nytt TTT-oppsett erstatter klienten. | Kontroller avsendervirksomheten på nytt etter et oppsettsbytte. Serveren avviser en bekreftelse med en eldre oppsettsversjon før tokenhenting og sending. |
+| Lokal disk | Lagret TTT-nøkkel og oppsett ligger i `secrets/connection.json`. Registrert klient leser en egen privat nøkkelfil. | OS-brukerens filrettigheter beskytter materialet. Windows bruker filens og mappens tilgangslister. |
+
+Loopback, Host/Origin-kontroll og CSRF avgrenser nettlesertilgangen. Modellen forutsetter tillit til lokale prosesser med tilgang til porten og brukerens filer. Helsenorge styrer innbyggers tilgang og utførelse. Den foreslåtte varige utboksen for et fagsystem er beskrevet i [implementasjonsguiden](implementasjonsguide-skjemaoppgaver.md#2-arkitektur-i-eget-system). [Nettleserens tilstand](../src/main.jsx) · [lagring](../server/connection-settings.js) · [sikkerhet](../SECURITY.md)
 
 Grensesnittet viser de to innsendingstypene som gjensidig utelukkende radiovalg. Valgt type og oppsummeringen ved sendeknappen følger payloaden, også etter import og JSON-redigering. Knappen heter **Send Task** eller **Send Bundle** og viser valgt testmiljø.
 
@@ -34,11 +44,11 @@ Grensesnittet viser de to innsendingstypene som gjensidig utelukkende radiovalg.
 
 Payload er `Bundle.type = collection`, med nøyaktig én Task og én eller flere Questionnaire-ressurser. Alle språkversjonene av skjemaet skal legges ved. Hele Bundle sendes til `/oppgave/v1/Bundle`, uten `entry.request` eller `entry.response`. Alle språkversjonene sendes samlet.
 
-Hver Questionnaire har egen GUID som `id` og samsvarende `fullUrl = urn:uuid:<id>`. `Task.focus.identifier` bruker system `urn:ietf:rfc:3986` og peker til én av definisjonene med `urn:uuid:<id>`. Listen i grensesnittet viser alle vedlagte definisjoner og deres `language`. Operatøren kan velge referansen uten å fjerne øvrige språkversjoner. Valgt definisjon kan ikke fjernes før referansen er endret. En manglende språkangivelse i en flerspråklig Bundle gir en lokal merknad.
+Hver Questionnaire har egen GUID som `id` og kan ha samsvarende `fullUrl = urn:uuid:<id>`. `Task.focus.identifier` bruker system `urn:ietf:rfc:3986` og peker til én av definisjonene med `urn:uuid:<id>`. Listen i grensesnittet viser alle vedlagte definisjoner og deres `language`. Operatøren kan velge referansen uten å fjerne øvrige språkversjoner. Valgt definisjon kan ikke fjernes før referansen er endret. En manglende språkangivelse i en flerspråklig Bundle gir en lokal merknad.
 
-**Legg til skjemafiler** tar flere Questionnaire-filer i JSON/XML eller en collection med bare skjemadefinisjoner. Referansen settes til første definisjon ved første opplasting. Nye filer legges til eksisterende definisjoner. Duplikate ID-er, ugyldig innhold og overskredet størrelse avviser hele tillegget; eksisterende utkast bevares. **Last inn Task / Bundle** erstatter utkastet med en komplett oppgave, etter eksisterende bekreftelsesflyt ved ulagrede endringer.
+**Legg til skjemafiler** tar flere Questionnaire-filer i JSON/XML eller en collection med bare skjemadefinisjoner. Referansen settes til første definisjon ved første opplasting. Nye filer legges til eksisterende definisjoner. Uleselige filer, duplikate ID-er og for store tillegg avvises samlet. En lesbar definisjon med status `draft` kan legges til i utkastet. Ved validering og sending krever klienten `active`. **Last inn Task / Bundle** erstatter utkastet med en komplett oppgave, etter eksisterende bekreftelsesflyt ved ulagrede endringer.
 
-Feltredigering av Task endrer ingen Questionnaire. JSON/XML-import, JSON-eksport og innsending bevarer alle språkversjoner, initialverdier, definisjonsmetadata og extensions. Klienten oversetter ikke skjemaer og genererer ikke SDF-metadata som mangler i filene. Korrekt språkvalg i Helsenorge og profilkrav til skjemadefinisjonene må bekreftes i avtalt testmiljø.
+JSON- og XML-import støtter grupper med underspørsmål. Valideringen følger samme elementdefinisjon på hvert nivå. Import, redigering og eksport bevarer definisjonene og eventuelle utelatte `entry.fullUrl`. [Regresjonstester](../tests/form-payload.test.js) Klienten oversetter ikke skjemaer og genererer ikke SDF-metadata som mangler i filene. Korrekt språkvalg i Helsenorge og profilkrav til skjemadefinisjonene må bekreftes i avtalt testmiljø.
 
 Lokale grenser er 1 MB for komplett payload og inntil 100 Questionnaire-ressurser. Støtteressurser utover Task/Questionnaire inngår ikke. Dette er klientens avgrensning, ikke en påstand om en generell grense i Helsenorge.
 
@@ -50,18 +60,22 @@ Integrert visning bruker `meta.tag`, system `http://helsenorge.no/fhir/questionn
 
 Svarmottakere kan angis som metadata med `Task.input` / `Recipient`, HER-ID, transport `kith-amqp` og valgfri rolle `MainReceiver`/`OtherReceiver`. Dette beskriver mottakeren i oppgaven. **Klienten støtter foreløpig ikke mottak av skjemasvar via AMQP** og viser ingen innkommende QuestionnaireResponse. API-kvitteringen gjelder oppgaven, ikke et mottatt skjemasvar.
 
-Tilgang til kopi er standard uten `AccessibilityToResponse`. Ved særskilt avtale med NHN kan operatøren velge kun mottaker: `Task.input.type.coding` bruker system `http://helsenorge.no/fhir/task-input`, kode `AccessibilityToResponse`; `valueCoding` bruker system `http://ehelse.no/fhir/ValueSet/AccessibilityToResponse`, kode `3`. Andre input-elementer bevares. Klienten kan ikke kontrollere om avtalen finnes.
+Utelatt `AccessibilityToResponse` betyr at avsender ikke angir en egen begrensning i oppgaven. Et katalogskjema kan ha faste instruksjoner. Svarmottaker kan også være fastsatt i katalogen eller velges av innbygger i skjemaet. [Task.input](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/872415248)
+
+Ved særskilt avtale med NHN kan operatøren velge kun mottaker: `Task.input.type.coding` bruker system `http://helsenorge.no/fhir/task-input`, kode `AccessibilityToResponse`; `valueCoding` bruker system `http://ehelse.no/fhir/ValueSet/AccessibilityToResponse`, kode `3`. Andre input-elementer bevares. Klienten kan ikke kontrollere om avtalen finnes.
 
 Overstyring for adressesperre (`KanUtforesAv`, kode `6`) tilbys ikke og blokkeres også ved direkte API-kall. De øvrige representasjonsvalgene er videreført fra den nyere malen; bruk må avklares med NHN.
 
 ## Lokalt API
 
-`GET /api/config` gir sesjonscookie og CSRF-token. Alle POST-kall krever cookie, `X-CSRF-Token` og korrekt Origin.
+`GET /api/config` gir sesjonscookie og CSRF-token. Alle POST-kall krever øktens cookie og `X-CSRF-Token`. Serveren sjekker Host og avviser fremmed Origin når headeren er satt.
 
 - `POST /api/tasks/import`: `{ "text": "<komplett Task/Bundle i JSON eller XML>" }`.
 - `POST /api/questionnaires/import`: `{ "texts": ["<Questionnaire eller collection med definisjoner>"] }`. Returnerer definisjonene; ingen innsending utføres.
 - `POST /api/tasks/validate`: `{ "task": <Task eller collection-Bundle> }`.
-- `POST /api/tasks/send`: `{ "task": <payload>, "environment": "test02", "confirmTestData": true }`.
+- `POST /api/tasks/send`: `{ "task": <payload>, "environment": "test02", "confirmTestData": true, "connectionRevision": "<auth.connectionRevision>" }`.
+
+Ved validering og sending kreves én gyldig 9603-kode eller `outsideYouthAgeRange: true` etter operatørens kontroll av mottakerens alder. Kun FHIR-ressursen sendes videre. Klienten bekrefter opprettelse ved `201` med `Location`. Ved uavklart svar fra Oppgave API vises korrelasjons-ID-en i respons og historikk.
 
 Serveren velger fast endepunkt ut fra payloadens type og valgt miljø. DPoP-bevisets `htu` bruker dette endepunktet. Nettverksbrudd gir ukjent leveringsstatus og ingen automatisk ny innsending. Eksplisitt DPoP nonce-utfordring kan besvares én gang. Gjentatt innsending av samme Task-identifikator sperres etter akseptert eller ukjent levering i samme miljø og serverøkt.
 

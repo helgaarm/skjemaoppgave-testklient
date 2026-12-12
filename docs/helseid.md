@@ -102,7 +102,7 @@ sequenceDiagram
 
 Client assertion autentiserer klienten overfor HelseID. Access token gir
 tilgang til API-et. DPoP-beviset binder tokenet til nøkkel, HTTP-metode og URL.
-Bruk et bibliotek som følger HelseIDs gjeldende sikkerhetsprofil.
+Testklienten bruker `jose` til signering og implementerer selv tokenutveksling og DPoP-håndtering. Registrert modus bruker 10 sekunders gyldighet for `client_assertion`, også ved ny nonce. PS256/384/512 og ES256/384/512 kan brukes til signering. Klienten kontrollerer eksplisitt forespurt hovedenhet og underenhet mot tokenet før bruk. For egen produksjonsintegrasjon stiller NHN krav til klientbibliotek og oppgir blant annet `openid-client` for Node.js. [HelseIDs sikkerhetskrav](https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/sikkerhetskrav_no_nbmd) · [anbefalte klientbiblioteker](https://utviklerportal.nhn.no/informasjonstjenester/helseid/protokoller-og-sikkerhetsprofil/sikkerhetsprofil/docs/vedlegg/anbefalte_biblioteker_no_nbmd)
 
 - Hent tokenendepunktet via discovery fra riktig issuer; klienten tillater bare
   HelseID test. Client assertion bruker issuer som audience.

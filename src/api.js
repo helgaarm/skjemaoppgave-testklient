@@ -1,3 +1,5 @@
+import { isCreationReceipt } from '../shared/submission-feedback.js';
+
 export class UnconfirmedResponseError extends Error {
   constructor() {
     super('Kunne ikke bekrefte svaret fra den lokale serveren.');
@@ -23,6 +25,7 @@ export async function postJson(path, payload, config) {
     if (typeof data.error !== 'string' || !data.error) throw new UnconfirmedResponseError();
     const error = new Error(data.error);
     error.issues = data.issues; error.code = data.code; error.fields = data.fields;
+    error.correlationId = data.correlationId;
     throw error;
   }
   return data;
@@ -30,7 +33,9 @@ export async function postJson(path, payload, config) {
 
 export function requireSubmissionResult(data, environment) {
   if (typeof data.ok !== 'boolean' || !Number.isInteger(data.status) || data.status < 200 || data.status > 599
-      || data.ok !== (data.status < 300) || data.environment !== environment
+      || data.environment !== environment
+      || data.ok !== isCreationReceipt(data.status, data.location)
+      || (data.status < 300 && !data.ok && !data.deliveryUnknown)
       || (data.deliveryUnknown !== undefined && typeof data.deliveryUnknown !== 'boolean')
       || (data.ok && data.deliveryUnknown)) throw new UnconfirmedResponseError();
   return data;

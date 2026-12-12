@@ -18,6 +18,7 @@ export function buildPayload(input, source) {
   task.contained[0].name = input.senderName;
   task.restriction.period.end = input.dueDate;
   task.meta.security = [{ system: SYSTEMS.area, code: input.areaCode }];
+  if (input.youthAccess !== undefined) task.meta.security.push({ system: SYSTEMS.youthAccess, code: input.youthAccess });
   if (input.basedOn !== undefined) {
     if (!Array.isArray(input.basedOn)) throw new Error('basedOn må være en liste.');
     if (input.basedOn.length) task.basedOn = structuredClone(input.basedOn);
@@ -37,6 +38,6 @@ export function buildPayload(input, source) {
     throw new Error('Velg catalog eller bundle.');
   }
 
-  const issues = validateResource(payload);
+  const issues = validateResource(payload, input.outsideYouthAgeRange);
   return { payload, issues, valid: !issues.some(issue => issue.severity === 'error') };
 }

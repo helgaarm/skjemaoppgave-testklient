@@ -28,7 +28,7 @@ som gjennomført; se [verifisering](verifisering.md).
 | Tema | Implementert i klienten | Videre avklaring/verifisering |
 | --- | --- | --- |
 | Katalogskjema | Task med blankettnummer eller skjema-ID | Publisert skjema, versjon og tilgang i valgt miljø |
-| Vedlagte skjemaer | POST av collection med én Task og alle Questionnaire-språkversjoner | Avtalt API-støtte, SDF-profiler og faktisk språkvalg; ikke bekreftet gjennom reell API-test |
+| Vedlagte skjemaer | POST av collection med én Task og alle Questionnaire-språkversjoner, også nestede grupper og valgfri fullUrl | SDF-profiler, API-aksept og faktisk språkvalg |
 | Kontekst | Valgfrie basedOn-referanser; frittstående oppgave støttes | Identifikatorform og eventuell kobling i mottakersystemet |
 | Validering | R4-grunnstruktur og utvalgte lokale kontraktsregler | Full profil-/terminologikontroll, digitale rettigheter og virksomhetstilgang |
 | Grenser | 1 MB og inntil 100 Questionnaire; én Task | Klientgrenser er ikke dokumentasjon av Helsenorges generelle grenser |
@@ -38,12 +38,9 @@ som gjennomført; se [verifisering](verifisering.md).
 | Livsløp | Opprettelse av oppgave | PATCH, kansellering og senere statusoppfølging er ikke implementert |
 | Driftsmodell | Lokal enkeltbrukerapp på loopback | Egen autorisasjon, forvaltning og godkjenning for aktørens produksjonsløsning |
 
-Beskrivelser av Bundle må leses i sammenheng med transport og oppgavetype.
-Dette repoet støtter det avtalte testløpet med **collection**, uten
-`entry.request`/`entry.response`. En beskrivelse av transaction i en annen
-FHIR-/transportflyt er ikke grunnlag for å endre denne payloaden automatisk.
-Bekreft kontrakten for valgt operasjon ved oppkobling, og registrer eventuelle
-avvik i [testplanen](testplan-oppkobling-oppgave-api.md).
+Oppgave API dokumenterer `POST /oppgave/v1/Bundle`. XML-vedlegget under «HTTP POST med FHIR Bundle» har `type = collection` og to `entry`-elementer med kun `resource`. Klienten godtar strukturen og kontrollerer unike `fullUrl` når de er angitt. Den generelle ressurssiden omtaler også PUT/transaction. For opprettelse med POST er det operasjonens eget eksempel som viser formatet. [Oppgave API](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/2109734913) · [XML-eksempel for innsending](https://helsenorge.atlassian.net/wiki/spaces/HELSENORGE/pages/1339424793)
+
+Se [gjennomgangen av wikidekning, kode og sikkerhet](gjennomgang-2026-12-12.md) for funn per funksjon og [oppkoblingstestplanen](testplan-oppkobling-oppgave-api.md) for kontroll i et avtalt testmiljø.
 
 ## Referanseklienter
 

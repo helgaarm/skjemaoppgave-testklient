@@ -45,6 +45,23 @@ for (const failure of ['lost response', 'truncated JSON', 'invalid receipt']) {
   });
 }
 
+for (const outcome of ['interrupted', 'unexpected 202']) {
+  test(`${outcome} keeps the correlation ID in the response and history`, async ({ page }) => {
+    await loadTask(page);
+    const correlationId = crypto.randomUUID();
+    await page.route('**/api/tasks/send', route => route.fulfill({ status: 502, json: outcome === 'interrupted'
+      ? { error: 'Ufullstendig svar', code: 'delivery_unknown', correlationId }
+      : { ok: false, status: 202, deliveryUnknown: true, environment: 'test02', correlationId } }));
+    await confirmation(page).check();
+    await sendButton(page).click();
+    await expect(page.locator('.response-panel')).toContainText(correlationId);
+    await expect(sendButton(page)).toBeDisabled();
+    await page.getByRole('button', { name: /Innsendinger/ }).click();
+    await expect(page.locator('tbody tr')).toContainText('Ukjent levering');
+    await expect(page.locator('tbody tr')).toContainText(correlationId);
+  });
+}
+
 test('an upstream rejection allows correction and resubmission with the same identifier', async ({ page, app }) => {
   const task = await loadTask(page);
   app.reject = true;

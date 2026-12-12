@@ -29,7 +29,7 @@ test('private_key_jwt + DPoP nonce handshake signs fresh proofs, binds token and
       assert.equal(fields.get('grant_type'), 'client_credentials'); assert.equal(fields.get('scope'), 'test-scope');
       const assertion = fields.get('client_assertion');
       const verified = await jwtVerify(assertion, fixture.publicKey, { issuer: 'test-client', audience: ISSUER });
-      assert.equal(verified.payload.sub, 'test-client'); assert.ok(verified.payload.exp - verified.payload.iat <= 60);
+      assert.equal(verified.payload.sub, 'test-client'); assert.ok(verified.payload.exp - verified.payload.iat === 10);
       assert.equal(decodeProtectedHeader(assertion).typ, 'client-authentication+jwt');
       assert.equal(decodeProtectedHeader(assertion).kid, 'test-kid'); assertions.push(verified.payload.jti);
       const proof = options.headers.DPoP;
@@ -59,7 +59,7 @@ test('private_key_jwt + DPoP nonce handshake signs fresh proofs, binds token and
   assert.ok(!JSON.stringify(fixture.client.status()).includes(accessToken));
   await fixture.client.getToken(); assert.equal(tokenCalls, 2);
 });
-test('client assertion keeps its 60-second lifetime across a clock tick between claims', async t => {
+test('client assertion keeps its 10-second lifetime across a clock tick between claims', async t => {
   const { client } = await setup(t, () => assert.fail('No network expected'));
   await client.loadKey();
   t.mock.timers.enable({ apis: ['Date'], now: 1700000000999 });
@@ -71,7 +71,47 @@ test('client assertion keeps its 60-second lifetime across a clock tick between 
   const claims = decodeJwt(await client.assertion());
   assert.equal(claims.iat, 1700000000);
   assert.equal(claims.nbf, claims.iat);
-  assert.equal(claims.exp - claims.iat, 60);
+  assert.equal(claims.exp - claims.iat, 10);
+});
+
+test('registered credentials reject unsupported signature algorithms before token acquisition', async t => {
+  const { client } = await setup(t, () => assert.fail('Unexpected request'));
+  for (const algorithm of ['RS256', 'RS384', 'RS512']) {
+    client.config.algorithm = algorithm;
+    await assert.rejects(client.getToken(), { code: 'invalid_configuration' });
+  }
+});
+
+test('registered tokens match requested parent and child before caching', async t => {
+  let parent = '999999999', child;
+  const fixture = await setup(t, async url => {
+    if (url.endsWith('openid-configuration')) return json({ issuer: ISSUER, token_endpoint: ISSUER + '/token' });
+    const token = await new SignJWT({ cnf: { jkt: await calculateJwkThumbprint(await exportJWK(fixture.publicKey)) },
+      'helseid://claims/client/claims/orgnr_parent': parent, 'helseid://claims/client/claims/orgnr_child': child })
+      .setProtectedHeader({ alg: 'PS256' }).setExpirationTime('5m').sign(fixture.privateKey);
+    return json({ token_type: 'DPoP', access_token: token, expires_in: 300 });
+  });
+  Object.assign(fixture.client.config, { multiTenant: true, parent: '111111111', child: '222222222' });
+  for ([parent, child] of [['999999999', '222222222'], ['111111111', undefined], ['111111111', '333333333']]) {
+    await assert.rejects(fixture.client.getToken(), { code: 'organization_mismatch' });
+    assert.equal(fixture.client.token, null);
+  }
+  child = '222222222';
+  assert.equal((await fixture.client.getToken()).organization, parent);
+});
+
+test('each create operation needs 201 and Location before delivery is confirmed', async t => {
+  let status, location;
+  const { client } = await setup(t, () => new Response(null, { status, headers: location ? { Location: location } : {} }));
+  client.token = { value: 'test-access-token', expiresAt: Date.now() + 300000 };
+  for (const resourceType of ['Task', 'Bundle']) {
+    for ([status, location] of [[201, resourceType + '/created'], [201, null], [200, null], [202, resourceType + '/pending'], [204, null]]) {
+      const receipt = await client.sendTask({ resourceType }, 'synthetic-correlation');
+      assert.equal(receipt.ok, status === 201 && !!location);
+      assert.equal(receipt.deliveryUnknown, !receipt.ok);
+      assert.equal(receipt.correlationId, 'synthetic-correlation');
+    }
+  }
 });
 
 test('missing credentials fail closed without network access', async () => {
@@ -151,7 +191,7 @@ test('Bundle uses the Bundle endpoint and matching DPoP htu for both test enviro
     calls.push(url);
     assert.equal(decodeJwt(options.headers.DPoP).htu, url);
     assert.deepEqual(JSON.parse(options.body), payload);
-    return json({ resourceType: 'Bundle', type: 'collection' }, 201);
+    return json({ resourceType: 'Bundle', type: 'collection' }, 201, { Location: 'Bundle/created' });
   });
   client.token = { value: 'test-access-token', expiresAt: Date.now() + 300000 };
   for (const area of ['test01', 'test02']) assert.equal((await client.sendTask(payload, 'bundle-test', area)).ok, true);

@@ -31,7 +31,7 @@ test('structured local rejections retain validation and integration details', as
   for (const data of [
     { error: 'Validation failed', issues: [{ severity: 'error', path: 'description' }] },
     { error: 'Connection failed', code: 'auth_failed', fields: ['apiKey'] },
-    { error: 'Delivery unknown', code: 'delivery_unknown' },
+    { error: 'Delivery unknown', code: 'delivery_unknown', correlationId: 'synthetic-id' },
   ]) {
     t.mock.method(globalThis, 'fetch', async () => Response.json(data, { status: 422 }));
     await assert.rejects(postJson('/api/tasks/send', {}, config), error => {
@@ -40,6 +40,7 @@ test('structured local rejections retain validation and integration details', as
       assert.deepEqual(error.issues, data.issues);
       assert.equal(error.code, data.code);
       assert.deepEqual(error.fields, data.fields);
+      assert.equal(error.correlationId, data.correlationId);
       return true;
     });
     t.mock.restoreAll();
@@ -47,15 +48,15 @@ test('structured local rejections retain validation and integration details', as
 });
 
 test('submission receipts need a valid outcome, status and matching destination', () => {
-  const receipt = { ok: true, status: 201, environment: 'test02' };
+  const receipt = { ok: true, status: 201, location: 'Task/new', environment: 'test02' };
   for (const patch of [
     { ok: 'true' }, { ok: undefined }, { status: undefined }, { status: '201' },
-    { status: 100 }, { status: 600 }, { status: 201.5 }, { status: 422 },
+    { location: undefined }, { status: 202 }, { status: 204 }, { status: 100 }, { status: 600 }, { status: 201.5 }, { status: 422 },
     { environment: 'test01' }, { environment: undefined }, { deliveryUnknown: true }, { deliveryUnknown: 'false' },
   ]) {
     assert.throws(() => requireSubmissionResult({ ...receipt, ...patch }, 'test02'), UnconfirmedResponseError);
   }
-  for (const result of [receipt, { ok: false, status: 422, environment: 'test02' }, { ok: false, status: 504, deliveryUnknown: true, environment: 'test02' }]) {
+  for (const result of [receipt, { ok: false, status: 204, deliveryUnknown: true, environment: 'test02' }, { ok: false, status: 422, environment: 'test02' }, { ok: false, status: 504, deliveryUnknown: true, environment: 'test02' }]) {
     assert.equal(requireSubmissionResult(result, 'test02'), result);
   }
 });

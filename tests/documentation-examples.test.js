@@ -12,7 +12,7 @@ function input() {
     recipient: '00000000000', // Kun lokal formatkontroll; blokkeres av send-API-et.
     senderName: 'Syntetisk testavsender', title: 'Fyll ut testskjema',
     description: 'Kun lokal test av dokumentasjonens mapping.',
-    dueDate: due.toISOString().slice(0, 10), areaCode: '3', intent: 'proposal',
+    dueDate: due.toISOString().slice(0, 10), areaCode: '3', intent: 'proposal', youthAccess: 'N',
   };
 }
 

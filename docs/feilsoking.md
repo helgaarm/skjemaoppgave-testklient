@@ -40,7 +40,7 @@ står i resultatets `status`. Se [responsformatet](lokalt-api.md).
 | Symptom | Kontroll og tiltak |
 | --- | --- |
 | Skjema finnes ikke eller er feil | Kontroller valgt testmiljø, blankettnummer/skjema-ID, publisert versjon og avsenderens tilgang. Klienten henter ikke katalogdata. |
-| Bundle avvises | Kontroller collection, nøyaktig én Task, alle definisjoner, unike GUID/fullUrl og at focus peker til et vedlegg. Undersøk også SDF-profil og avtalt støtte for denne innsendingen. |
+| Bundle avvises | Kontroller collection, nøyaktig én Task, alle definisjoner, unike GUID-er og eventuelle fullUrl og at focus peker til et vedlegg. Undersøk også SDF-profil og avtalt støtte for denne innsendingen. |
 | Feil/manglende språk | Kontroller at hver språkfil faktisk er vedlagt, language og nødvendig profilmetadata. Klienten oversetter ikke og kan ikke bekrefte språkvalg lokalt. |
 | Ugyldig mottaker eller område | Kontroller innbyggeren i owner, riktig tjenesteområde og aktivitet i samme miljø. |
 | Avsender/representasjon avvises | Kontroller tokenets virksomhet og avtalte tilgangsregler. Payloadens requester alene gir ingen rettighet. |

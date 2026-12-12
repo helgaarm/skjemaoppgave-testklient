@@ -1,6 +1,8 @@
 # Verifisering før offentlig publisering
 
-Kjørt 12. desember 2026 med Node.js 24.22.3:
+Etter retting av de åtte funnene besto 94 Node-tester og 26 nettlesertester på Windows med installert Chrome (`PLAYWRIGHT_CHANNEL=chrome`). Produksjonsbygget, kontrollen av Git-indeksen og `git diff --check` besto. Testene brukte lokale testservere og syntetiske data. [Gjennomgang og avgrensning](gjennomgang-2026-12-12.md)
+
+Tidligere kontroll på grunnrevisjonen, kjørt 12. desember 2026 med Node.js 24.22.3:
 
 | Kontroll | Resultat |
 | --- | --- |

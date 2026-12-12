@@ -58,11 +58,11 @@ export function removeQuestionnaire(payload, id) {
   if (normalizeUuid(task.focus?.identifier?.value) === normalizeUuid(id)) throw new Error('Velg en annen skjemareferanse før du fjerner denne definisjonen.');
   return { ...payload, entry: payload.entry.filter(e => e?.resource?.resourceType !== 'Questionnaire' || normalizeUuid(e.resource.id) !== normalizeUuid(id)) };
 }
-export function validatePayload(payload) {
+export function validatePayload(payload, outsideYouthAgeRange) {
   let task;
   try { assertSafeObject(payload); task = taskFrom(payload); }
   catch (e) { return [{ path: 'resourceType', message: e.message, severity: 'error' }]; }
-  const issues = validateTask(task);
+  const issues = validateTask(task, outsideYouthAgeRange);
   const add = (path, message, severity = 'error') => issues.push({ path, message, severity });
   if (new TextEncoder().encode(JSON.stringify(payload)).length > MAX_PAYLOAD_BYTES) add('resourceType', 'Payload kan være maksimalt 1 MB.');
   if (payload.resourceType === 'Task') {
@@ -78,10 +78,12 @@ export function validatePayload(payload) {
   for (const [i, e] of entries.entries()) {
     const path = `Bundle.entry.${i}`;
     if (!e || typeof e !== 'object' || Array.isArray(e)) { add(path, 'Hvert element må være et objekt.'); continue; }
-    const urlId = normalizeUuid(e.fullUrl);
-    if (typeof e.fullUrl !== 'string' || !/^urn:uuid:/i.test(e.fullUrl) || !urlId || urls.has(urlId)) add(`${path}.fullUrl`, 'Bruk en unik urn:uuid for hver ressurs.');
-    urls.add(urlId);
-    if (e.resource?.id && urlId !== normalizeUuid(e.resource.id)) add(`${path}.fullUrl`, 'fullUrl og ressursens id må identifisere samme GUID.');
+    if (Object.hasOwn(e, 'fullUrl')) {
+      const urlId = normalizeUuid(e.fullUrl);
+      if (!urlId || !/^urn:uuid:/i.test(e.fullUrl) || urls.has(urlId)) add(`${path}.fullUrl`, 'En angitt fullUrl må være en unik urn:uuid.');
+      if (e.resource?.id && urlId !== normalizeUuid(e.resource.id)) add(`${path}.fullUrl`, 'fullUrl og ressursens id må identifisere samme GUID.');
+      urls.add(urlId);
+    }
     if (Object.hasOwn(e, 'request') || Object.hasOwn(e, 'response')) add(path, 'En collection skal ikke inneholde entry.request eller entry.response. Hele Bundle sendes samlet.');
     const form = e.resource;
     if (form?.resourceType !== 'Questionnaire') continue;

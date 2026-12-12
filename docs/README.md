@@ -6,7 +6,8 @@ innbyggeren fyller ut selve skjemaet i **Helsenorges skjemautfyller**.
 | Dette vil du gjøre | Start her |
 | --- | --- |
 | Installere, prøve klienten og sende en testoppgave | [Brukerveiledning](brukerveiledning.md) |
-| Forstå katalogreferanse og collection-Bundle | [Flyt og integrasjon](integrasjonsguide.md) |
+| Forstå kjøretidsarkitektur, datalagring og innsending | [Flyt og integrasjon](integrasjonsguide.md#arkitektur-i-testklienten) |
+| Vurdere funksjonsdekning og følge opp gjennomgangen | [Gjennomgang mot Helsenorge-wikien](gjennomgang-2026-12-12.md) |
 | Implementere i eget fagsystem | [Implementasjonsguide for aktører](implementasjonsguide-skjemaoppgaver.md) |
 | Koble til med TTT eller registrert HelseID-klient | [HelseID, virksomhet og DPoP](helseid.md) |
 | Generere, importere og validere eksempler | [Kjørbar eksempelkode](eksempelkode.md) |

@@ -151,6 +151,27 @@ test('saving blocks concurrent saves, authentication and submission until the ne
   assert.equal((await s.post('/api/auth/settings', { ...fixture(), apiKey: '' })).status, 200);
 });
 
+test('settings saved in another tab invalidate the confirmed revision before submission', async t => {
+  const sent = [];
+  function client(parent) {
+    return { status: () => ({ mode: 'test-token', configured: true, parent }),
+      sendTask: async () => { sent.push(parent); return { ok: true, status: 201, location: 'Task/created' }; } };
+  }
+  const s = await serve(t, { client: client('111111111'), saveSettings: async data => client(data.parent) });
+  const task = exampleTask(); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT';
+  const body = { task, environment: 'test02', confirmTestData: true, outsideYouthAgeRange: true };
+  const next = await (await s.post('/api/auth/settings', { parent: '222222222' })).json();
+  assert.notEqual(next.connectionRevision, s.config.auth.connectionRevision);
+  for (const revision of [undefined, s.config.auth.connectionRevision]) {
+    const response = await s.post('/api/tasks/send', { ...body, connectionRevision: revision });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, 'connection_changed');
+  }
+  assert.deepEqual(sent, []);
+  assert.equal((await s.post('/api/tasks/send', { ...body, connectionRevision: next.connectionRevision })).status, 200);
+  assert.deepEqual(sent, ['222222222']);
+});
+
 test('settings cannot change during authentication or submission and become writable when the request finishes', async t => {
   for (const route of ['/api/auth/connect', '/api/tasks/send']) {
     let release, started;
@@ -160,7 +181,7 @@ test('settings cannot change during authentication or submission and become writ
     const client = { status: () => ({ mode: 'test-token', configured: true }), getToken: wait, sendTask: wait };
     const s = await serve(t, { client, saveSettings: async () => client });
     const task = exampleTask(); task.owner.identifier.value = '12345678901'; task.focus.identifier.value = 'TEST-BLANKETT';
-    const pending = s.post(route, { task, environment: 'test02', confirmTestData: true });
+    const pending = s.post(route, { task, environment: 'test02', confirmTestData: true, outsideYouthAgeRange: true, connectionRevision: s.config.auth.connectionRevision });
     await entered;
     try { assert.equal((await s.post('/api/auth/settings', fixture())).status, 409); }
     finally { release(); }

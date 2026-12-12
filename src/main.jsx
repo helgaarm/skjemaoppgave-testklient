@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { newTask, exampleTask, getAt, setAt, businessIdentifier, SYSTEMS, AREAS } from '../shared/task.js';
+import { newTask, exampleTask, getAt, setAt, businessIdentifier, SYSTEMS, AREAS, YOUTH_ACCESS } from '../shared/task.js';
 import { submissionMessage } from '../shared/submission-feedback.js';
 import { DEFAULT_ENVIRONMENT, TEST_ENVIRONMENTS, getTestEnvironment } from '../shared/environments.js';
 import { postJson, requireSubmissionResult, UnconfirmedResponseError } from './api.js';
@@ -50,7 +50,9 @@ function App() {
   const [busy, setBusy] = useState('');
   const [serverIssues, setServerIssues] = useState(null);
   const [jsonDraft, setJsonDraft] = useState(null);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmedRevision, setConfirmedRevision] = useState(null);
+  const confirmed = !!confirmedRevision && confirmedRevision === config?.auth?.connectionRevision;
+  const [outsideYouthAgeRange, setOutsideYouthAgeRange] = useState(false);
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [environmentId, setEnvironmentId] = useState(DEFAULT_ENVIRONMENT);
@@ -74,10 +76,13 @@ function App() {
     window.addEventListener('beforeunload', handler); return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
   const api = (path, payload) => postJson(path, payload, config);
-  function editPayload(next) { setPayload(next); setDirty(true); setServerIssues(null); setResult(null); setConfirmed(false); }
+  function editPayload(next) {
+    if (taskFrom(next).owner?.identifier?.value !== task.owner?.identifier?.value) setOutsideYouthAgeRange(false);
+    setPayload(next); setDirty(true); setServerIssues(null); setResult(null); setConfirmedRevision(null);
+  }
   function edit(next) { editPayload(updateTask(payload, next)); }
   function changeEnvironment(id) {
-    setEnvironmentId(id); setConfirmed(false); setNotice(null);
+    setEnvironmentId(id); setConfirmedRevision(null); setOutsideYouthAgeRange(false); setServerIssues(null); setNotice(null);
   }
   const change = (path, value) => {
     const parts = path.split('.').map(x => /^\d+$/.test(x) ? Number(x) : x);
@@ -87,7 +92,7 @@ function App() {
     edit(next);
   };
   const field = (path, label, options = {}) => <Field key={path} path={path} label={label} value={getAt(task, path.split('.'))} onChange={v => change(path, !v && !options.required ? undefined : v)} {...options} />;
-  const issues = serverIssues ?? validatePayload(payload);
+  const issues = serverIssues ?? validatePayload(payload, outsideYouthAgeRange);
   const errors = issues.filter(i => i.severity === 'error');
   const warnings = issues.filter(i => i.severity === 'warning');
   const organizations = Array.isArray(task.contained) ? task.contained : [];
@@ -103,7 +108,7 @@ function App() {
   }
   function replace(next, message) {
     if (dirty && !window.confirm('Erstatt utkastet? Last ned JSON først hvis du vil ta vare på endringene.')) return;
-    editPayload(next); setJsonDraft(null); setTab(0); setView('task'); setNotice({ text: message });
+    setOutsideYouthAgeRange(false); editPayload(next); setJsonDraft(null); setTab(0); setView('task'); setNotice({ text: message });
   }
   async function importFile(event) {
     const file = event.target.files?.[0]; event.target.value = '';
@@ -150,7 +155,7 @@ function App() {
   }
   async function validate() {
     setBusy('validate'); const snapshot = payload;
-    try { const data = await api('/api/tasks/validate', { task: snapshot }); if (activeTask.current === snapshot) { setServerIssues(data.issues); setPreview('validation'); setNotice({ text: data.valid ? 'Lokal FHIR- og profilkontroll er bestått. Helsenorge gjør endelig validering.' : 'Oppgaven har felt som må rettes før innsending.', error: !data.valid }); } }
+    try { const data = await api('/api/tasks/validate', { task: snapshot, outsideYouthAgeRange }); if (activeTask.current === snapshot) { setServerIssues(data.issues); setPreview('validation'); setNotice({ text: data.valid ? 'Lokal FHIR- og profilkontroll er bestått. Helsenorge gjør endelig validering.' : 'Oppgaven har felt som må rettes før innsending.', error: !data.valid }); } }
     catch (e) { setNotice({ error: true, text: e.message }); } finally { setBusy(''); }
   }
   async function connect() {
@@ -178,17 +183,18 @@ function App() {
       if (response.ok || response.deliveryUnknown) setBlockedSubmissions(keys => new Set([...keys, sentKey]));
     };
     try {
-      const response = requireSubmissionResult(await api('/api/tasks/send', { task: payload, environment: sentEnvironment, confirmTestData: confirmed }), sentEnvironment);
+      const response = requireSubmissionResult(await api('/api/tasks/send', { task: payload, environment: sentEnvironment, confirmTestData: confirmed, connectionRevision: confirmedRevision, outsideYouthAgeRange }), sentEnvironment);
       record(response);
       setNotice({ error: !response.ok, text: submissionMessage(response) });
     } catch (e) {
       if (e.code === 'delivery_unknown' || e instanceof UnconfirmedResponseError) {
-        const response = { ok: false, deliveryUnknown: true, environment: sentEnvironment,
+        const response = { ok: false, deliveryUnknown: true, environment: sentEnvironment, correlationId: e.correlationId,
           body: e instanceof UnconfirmedResponseError ? 'Svaret fra serveren mangler eller kunne ikke leses. Oppgaven kan være mottatt av Helsenorge. Innsendingen gjentas ikke automatisk.' : e.message };
         record(response);
         setNotice({ error: true, text: submissionMessage(response) });
       } else {
         setNotice({ error: true, text: e.message });
+        if (e.code === 'connection_changed') setConfirmedRevision(null);
         if (e.issues) { setServerIssues(e.issues); setPreview('validation'); }
       }
     }
@@ -243,7 +249,12 @@ function App() {
                 <Field path="restriction.deadline" label="Absolutt frist (valgfri)" type="date" value={(Array.isArray(task.restriction?.extension) ? task.restriction.extension : []).find(e => e.url === SYSTEMS.deadline)?.valueDate || ''} onChange={value => { const ext = (task.restriction?.extension || []).filter(e => e.url !== SYSTEMS.deadline); if (value) ext.push({ url: SYSTEMS.deadline, valueDate: value }); change('restriction.extension', ext.length ? ext : undefined); }} hint="Tillater utførelse etter ordinær svarfrist." /></div>
                 <Field path="meta.area" label="Tjenesteområde" required options={[['', 'Velg tjenesteområde …'], ...AREAS]} value={code(SYSTEMS.area)} onChange={v => setSecurity(SYSTEMS.area, v, AREAS.find(([c]) => c === v)?.[1])} />
                 <Field path="meta.sensitive" label="Avsenders navn i varsler" value={code(SYSTEMS.sensitive)} options={[["", 'Standard – ikke særskilt angitt'], ['0', 'Ikke sensitiv avsender'], ['1', 'Sensitiv avsender – skjul navnet i varsel']]} onChange={v => setSecurity(SYSTEMS.sensitive, v, v === '1' ? 'Sensitiv avsender' : 'Ikke sensitiv avsender')} hint="Marker sensitiv avsender hvis navnet kan røpe helseopplysninger i SMS, e-post eller push." />
-                <Field path="meta.access" label="Innsyn for ungdom og foreldre" value={code('urn:oid:2.16.578.1.12.4.1.1.9603')} options={[["", 'Ikke angitt'], ['N', 'Normal – ungdom og foreldre'], ['NORN_FORANS', 'Kun ungdom – nektet foreldreansvarlig'], ['NORN_UNGDOM', 'Kun foreldre – nektet ungdom']]} disabled hint="Støttes ikke ennå. Feltet kan ikke endres." />
+                <Field path="meta.access" label="Innsyn for ungdom og foreldre" required value={code(SYSTEMS.youthAccess) || (outsideYouthAgeRange ? 'outside' : '')}
+                  options={[['', 'Velg etter kontroll av testpersonens alder …'], ['outside', 'Testpersonen er under 12 eller har fylt 16 år'], ...YOUTH_ACCESS]}
+                  onChange={v => {
+                    setOutsideYouthAgeRange(v === 'outside');
+                    setSecurity(SYSTEMS.youthAccess, v === 'outside' ? '' : v);
+                  }} hint="For alderen 12–15 år må du velge hvem som får innsyn, også ved normalt innsyn. Aldersbekreftelsen lagres bare i fanen." />
                 {field('authoredOn', 'Opprettet tidspunkt (valgfritt)', { placeholder: '2026-10-22T12:00:00+02:00', hint: 'Helsenorge setter dette automatisk hvis feltet utelates.' })}
                 <details className="advanced-detail"><summary>Hvem kan utføre oppgaven?</summary><p>Uten overstyring gjelder Helsenorges standardregler. Avklar bruk av kodene med NHN. Overstyring for adressesperre (kode 6) støttes ikke for skjemaoppgaver.</p>{[['1', 'Kun innbygger selv'], ['2', 'Foreldre til barn under 12 år'], ['3', 'Foreldre til barn 12–15 år'], ['4', 'Fullmakt – ikke samtykkekompetent'], ['5', 'Ordinær fullmakt, samt innbygger selv'], ['7', 'Innbygger selv 13–15 år']].map(([value, label]) => <label className="checkbox-label" key={value}><input type="checkbox" checked={securities.some(s => s.system === SYSTEMS.execution && s.code === value)} onChange={e => { const next = securities.filter(s => !(s.system === SYSTEMS.execution && s.code === value)); if (e.target.checked) next.push({ system: SYSTEMS.execution, code: value, display: label }); edit(setAt(task, ['meta', 'security'], next)); }} /><span>{value} · {label}</span></label>)}</details>
               </>}
@@ -266,7 +277,7 @@ function App() {
                 options={TEST_ENVIRONMENTS.map(e => [e.id, e.label])}
                 hint={`${environment.description} Du må ha tilgang og en aktiv testperson i valgt område.`} />
               <SubmissionSummary payload={payload} hasJsonChanges={hasJsonChanges} />
-              <label className="checkbox-label confirmation"><input type="checkbox" checked={confirmed} disabled={!!busy} onChange={e => setConfirmed(e.target.checked)} /><span>Jeg har kontrollert mottaker og innhold for {environment.label}. Oppgaven inneholder kun testdata.</span></label>
+              <label className="checkbox-label confirmation"><input type="checkbox" checked={confirmed} disabled={!!busy} onChange={e => setConfirmedRevision(e.target.checked ? config?.auth?.connectionRevision : null)} /><span>Jeg har kontrollert mottaker og innhold for {environment.label}{config?.auth?.parent ? ` med virksomhet ${config.auth.parent}${config.auth.child ? ` / ${config.auth.child}` : ''}` : ''}. Oppgaven inneholder kun testdata.</span></label>
               <div className="send-buttons"><button className="button secondary" disabled={!!busy || !config || hasJsonChanges} onClick={validate}><Icon name="check" />{busy === 'validate' ? 'Validerer …' : 'Valider'}</button><button className="button primary" onClick={send} disabled={!!busy || !!errors.length || !confirmed || !config?.auth?.configured || !environmentReady || hasJsonChanges || deliveryBlocked}><Icon name="send" />{busy === 'send' ? 'Sender …' : `Send ${payload.resourceType === 'Bundle' ? 'Bundle' : 'Task'} til ${environment.label}`}</button></div>
               <p className="send-note">{config && !environmentReady ? 'Start appen på nytt og last siden på nytt for å aktivere valg av testområde.' : !config?.auth?.configured ? 'Konfigurer HelseID under Tilkobling for å aktivere innsending.' : deliveryBlocked ? `Oppgaven er allerede sendt eller har ukjent leveringsstatus i ${environment.label}. Kontroller responsen før du oppretter en ny oppgave.` : errors.length ? 'Rett valideringsfeilene før du sender.' : warnings.length ? `${warnings.length} merknad(er) under Kontroll. Kontroller før du sender.` : 'Innholdet sendes først når du trykker på sendeknappen.'}</p>
             </section>

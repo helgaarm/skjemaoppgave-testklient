@@ -4,6 +4,12 @@ import { assertSafeObject, normalizeUuid } from '../shared/task.js';
 import { taskFrom, validatePayload, MAX_PAYLOAD_BYTES, MAX_QUESTIONNAIRES } from '../shared/payload.js';
 
 const fhir = new Fhir(); // Bundled HL7 FHIR R4 4.0.1 base definitions.
+// fhir-tool resolves contentReference during XML conversion. Register the same item
+// definition for R4 validation and the editor without expanding a recursive tree.
+const definitions = fhir.parser.parsedStructureDefinitions;
+fhir.parser.parsedStructureDefinitions = { ...definitions,
+  '#Questionnaire.item': definitions.Questionnaire._properties.find(p => p._name === 'item'),
+};
 export function checkEditableStructure(task) {
   assertSafeObject(task);
   function visit(value, def, path) {
@@ -29,8 +35,8 @@ export function checkEditableStructure(task) {
   }
   visit(task, { _type: task.resourceType }, task.resourceType);
 }
-export function validateResource(task) {
-  const issues = validatePayload(task);
+export function validateResource(task, outsideYouthAgeRange) {
+  const issues = validatePayload(task, outsideYouthAgeRange);
   if (issues.some(i => i.path === 'Task' || i.path === 'resourceType')) return issues;
   try {
     checkEditableStructure(task);

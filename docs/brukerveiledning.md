@@ -75,7 +75,7 @@ Hele collection-Bundle sendes samlet. Klienten lager ingen oversettelser,
 og den tilfører ikke manglende SDF-metadata. Bruk avtalte skjemadefinisjoner;
 riktig språkvisning må også prøves på Helsenorge.
 
-Ved duplikate ID-er, feil i filene eller for stor opplasting avvises hele
+Ved duplikate ID-er, uleselige filer eller for stor opplasting avvises hele
 tillegget, og eksisterende utkast beholdes. Lokale grenser er 1 MB for samlet
 payload og inntil 100 Questionnaire-ressurser. Ved bytte tilbake til katalog
 bekrefter du at de vedlagte definisjonene skal fjernes.
@@ -84,7 +84,7 @@ bekrefter du at de vedlagte definisjonene skal fjernes.
 
 | Del av klienten | Hva du angir og kontrollerer |
 | --- | --- |
-| **Oppgave** | Tittel, forklaring og hensikt. `proposal` er en frivillig oppgave; bruk `plan` bare når oppgaven er direkte knyttet til helsehjelp. |
+| **Oppgave** | Tittel, forklaring og hensikt. Ved `proposal` kan innbyggeren slå av påminnelser. Ved `plan` er påminnelser faste. `plan` er for oppgaver direkte knyttet til helsehjelp. |
 | **Mottaker og avsender** | Avtalt testperson og riktig avsendernavn/kontaktinformasjon. `owner` er innbyggeren oppgaven gjelder, også ved representasjon. |
 | **Frister og tilgang** | Fremtidig svarfrist, eventuelt absolutt frist, riktig tjenesteområde og avklarte tilgangsvalg. |
 | **Alle FHIR-felt** | Øvrige Task-felter. Vedleggene i en Bundle beholdes. |
@@ -97,7 +97,7 @@ JSON. Uten slik tilknytning utelates feltet. Se [feltmappingen](implementasjonsg
 Svarmottaker/HER-ID er bare metadata i oppgaven. Det starter ingen AMQP-mottaker.
 Begrenset tilgang til kopi av skjemasvaret, kode `3`, krever særskilt NHN-avtale.
 Overstyring av adressesperre, kode `6`, støttes ikke. Velg tjenesteområde og
-representasjon ut fra det avklarte brukstilfellet.
+representasjon ut fra det avklarte brukstilfellet. For testpersoner i alderen 12–15 år må avsender også angi hvem som kan se oppgaven. Velg innsyn under **Frister og tilgang**. For en testperson utenfor aldersgruppen kan du velge aldersbekreftelsen i samme felt. Den må gjentas ved import eller bytte av mottaker eller miljø. [Innsynsregler og feltmapping](implementasjonsguide-skjemaoppgaver.md#8-tilgang-livsløp-og-skjemasvar)
 
 ## 5. Import, lagring og eksport
 

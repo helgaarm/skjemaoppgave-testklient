@@ -11,10 +11,11 @@ import { createHelseIdClient } from './auth.js';
 export function createApp({ client = createHelseIdClient(), saveSettings, origin = 'http://localhost:3020', dev = false } = {}) {
   const app = express();
   const keyFor = (kind, id, uuid) => createHash('sha256').update(JSON.stringify([kind, id, uuid])).digest('hex');
+  let connectionRevision = randomUUID();
   let savingSettings = false, activeRequests = 0;
   const authStatus = () => {
     const status = client.status();
-    return { ...status, editable: typeof saveSettings === 'function' && status.mode === 'test-token' };
+    return { ...status, connectionRevision, editable: typeof saveSettings === 'function' && status.mode === 'test-token' };
   };
   app.disable('x-powered-by');
   const sessions = new Map();
@@ -73,7 +74,11 @@ export function createApp({ client = createHelseIdClient(), saveSettings, origin
     if (!authStatus().editable) throw new IntegrationError('Oppsettet kan ikke endres fra denne serveren. Start appen på nytt hvis den nettopp er oppdatert.', 400, 'settings_unavailable');
     if (savingSettings || activeRequests) throw new IntegrationError('Vent til pågående lagring, tilkoblingstest eller innsending er ferdig.', 409, 'settings_busy');
     savingSettings = true;
-    try { client = await saveSettings(req.body); res.json(authStatus()); }
+    try {
+      client = await saveSettings(req.body);
+      connectionRevision = randomUUID();
+      res.json(authStatus());
+    }
     finally { savingSettings = false; }
   });
   app.post('/api/auth/connect', async (_req, res) => {
@@ -91,7 +96,7 @@ export function createApp({ client = createHelseIdClient(), saveSettings, origin
     catch (e) { res.status(400).json({ error: e.message }); }
   });
   app.post('/api/tasks/validate', (req, res) => {
-    const issues = validateResource(req.body?.task);
+    const issues = validateResource(req.body?.task, req.body?.outsideYouthAgeRange);
     res.json({ valid: !issues.some(i => i.severity === 'error'), issues });
   });
   app.post('/api/tasks/send', async (req, res) => {
@@ -99,12 +104,15 @@ export function createApp({ client = createHelseIdClient(), saveSettings, origin
     const environment = getTestEnvironment(req.body?.environment);
     if (!environment) throw new IntegrationError('Velg Test01 eller Test02 før innsending.', 400, 'invalid_environment');
     const payload = req.body?.task;
-    const issues = validateResource(payload);
+    const issues = validateResource(payload, req.body?.outsideYouthAgeRange);
     if (issues.some(i => i.severity === 'error')) return res.status(422).json({ error: 'Oppgaven har valideringsfeil.', issues });
     const task = taskFrom(payload);
     if (req.body?.confirmTestData !== true) return res.status(400).json({ error: 'Bekreft at oppgaven bruker testdata før innsending.' });
     if (task.owner.identifier.value === '00000000000') throw new IntegrationError('Den lokale eksempel-ID-en kan ikke sendes til Helsenorge.', 422, 'invalid_test_person');
     if (task.focus.identifier.value === 'DEMO-BLANKETT') throw new IntegrationError('Velg et publisert testskjema før innsending.', 422, 'example_form');
+    if (authStatus().editable && req.body.connectionRevision !== connectionRevision) {
+      throw new IntegrationError('Tilkoblingsoppsettet er endret. Kontroller virksomheten og bekreft innsendingen på nytt.', 409, 'connection_changed');
+    }
     const identifier = businessIdentifier(task);
     const key = keyFor('task', environment.id, identifier);
     if (req.session.submissions.has(key)) return res.status(409).json({ error: `Denne identifikatoren er allerede sendt eller har ukjent leveringsstatus i ${environment.label} i økten. Kontroller ${environment.label} før du oppretter en ny oppgave.` });
@@ -119,7 +127,10 @@ export function createApp({ client = createHelseIdClient(), saveSettings, origin
       res.status(result.ok ? 200 : 502).json({ ...result, environment: environment.id });
     } catch (e) {
       if (e.code !== 'delivery_unknown') req.session.submissions.delete(key);
-      else req.session.submissions.set(key, 'unknown');
+      else {
+        req.session.submissions.set(key, 'unknown');
+        return res.status(e.status).json({ error: e.message, code: e.code, correlationId });
+      }
       throw e;
     } finally { activeRequests--; }
   });

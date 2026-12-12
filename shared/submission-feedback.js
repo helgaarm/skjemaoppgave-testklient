@@ -1,5 +1,9 @@
 import { getTestEnvironment } from './environments.js';
 
+export function isCreationReceipt(status, location) {
+  return status === 201 && typeof location === 'string' && location.trim().length > 0;
+}
+
 export function submissionMessage(response) {
   const label = getTestEnvironment(response.environment)?.label || 'valgt testområde';
   if (response.ok) return `Oppgaven er mottatt av Helsenorge ${label}.`;
